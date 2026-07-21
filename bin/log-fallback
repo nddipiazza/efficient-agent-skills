@@ -6,7 +6,8 @@
 #
 # Usage:
 #   log-fallback --source <what-you-read> --reason <why-no-parser-worked> \
-#                [--attempted "tool1,tool2"] [--tag "task-or-issue-id"]
+#                [--attempted "tool1,tool2"] [--tag "task-or-issue-id"] \
+#                [--est-bytes <n>]
 #
 # Examples:
 #   log-fallback --source "build.log" \
@@ -15,23 +16,29 @@
 #
 #   log-fallback --source "vendor-api-response.json" \
 #                --reason "schema undocumented, needed to eyeball structure once" \
-#                --attempted "json-peek"
+#                --attempted "json-peek" --est-bytes 4200
 #
-# Appends one JSON line to the registry (default: ./.agent/fallback-registry.jsonl,
-# override with AGENT_FALLBACK_LOG). Refuses to log without a non-empty --reason,
-# by design: there is no silent/optional path through this script.
+# Appends one JSON line to the *current session's* fallback.jsonl (see
+# `session-init`/`session-current`; ~/.efficient-skills/<session>/fallback.jsonl),
+# which the Electron GUI (gui/) tails and displays live. Set AGENT_FALLBACK_LOG to
+# redirect to a plain file instead (bypassing the session system entirely).
+# Refuses to log without a non-empty --reason: there is no silent/optional path
+# through this script.
 #
-# Pair with `fallback-report` to periodically review the registry and see which
-# recurring reasons justify writing a new parser/watcher instead of continuing to
-# pay the token cost of raw reads.
+# Pair with `fallback-report` to periodically review recurring reasons/sources
+# and see what deserves a real parser instead of continuing to pay the token cost
+# of raw reads.
 
 set -u
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/journal.sh
+source "$here/lib/journal.sh"
 
-registry="${AGENT_FALLBACK_LOG:-./.agent/fallback-registry.jsonl}"
 source_val=""
 reason=""
 attempted=""
 tag=""
+est_bytes=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -39,9 +46,10 @@ while [[ $# -gt 0 ]]; do
     --reason) reason="$2"; shift 2 ;;
     --attempted) attempted="$2"; shift 2 ;;
     --tag) tag="$2"; shift 2 ;;
+    --est-bytes) est_bytes="$2"; shift 2 ;;
     *)
       echo "unknown argument: $1" >&2
-      echo "usage: log-fallback --source <what> --reason <why> [--attempted \"a,b\"] [--tag <id>]" >&2
+      echo "usage: log-fallback --source <what> --reason <why> [--attempted \"a,b\"] [--tag <id>] [--est-bytes <n>]" >&2
       exit 2
       ;;
   esac
@@ -51,31 +59,45 @@ if [[ -z "$source_val" || -z "$reason" ]]; then
   echo "error: --source and --reason are both required." >&2
   echo "This tool exists so raw-text reads are never silent. Explain what you read" >&2
   echo "and why AST tools / event watchers / deterministic parsers couldn't do it." >&2
-  echo "usage: log-fallback --source <what> --reason <why> [--attempted \"a,b\"] [--tag <id>]" >&2
+  echo "usage: log-fallback --source <what> --reason <why> [--attempted \"a,b\"] [--tag <id>] [--est-bytes <n>]" >&2
   exit 2
 fi
 
-mkdir -p "$(dirname "$registry")"
-
-timestamp="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-
-# Build the JSON line. Prefer jq for correct escaping; fall back to a minimal
-# hand-rolled escaper (no external dependency) if jq isn't installed.
-if command -v jq >/dev/null 2>&1; then
-  jq -nc \
-    --arg ts "$timestamp" \
-    --arg source "$source_val" \
-    --arg reason "$reason" \
-    --arg attempted "$attempted" \
-    --arg tag "$tag" \
-    --arg cwd "$PWD" \
-    '{timestamp:$ts, cwd:$cwd, source:$source, reason:$reason, attempted:$attempted, tag:$tag}' \
-    >> "$registry"
-else
-  esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
-  printf '{"timestamp":"%s","cwd":"%s","source":"%s","reason":"%s","attempted":"%s","tag":"%s"}\n' \
-    "$timestamp" "$(esc "$PWD")" "$(esc "$source_val")" "$(esc "$reason")" \
-    "$(esc "$attempted")" "$(esc "$tag")" >> "$registry"
+# Rough token estimate (~4 bytes/token, the common heuristic) so the GUI can show
+# an approximate token cost of each fallback without an LLM having to compute it.
+est_tokens=""
+if [[ -n "$est_bytes" ]]; then
+  est_tokens=$(( est_bytes / 4 ))
 fi
 
-echo "logged fallback: $registry"
+if [[ -n "${AGENT_FALLBACK_LOG:-}" ]]; then
+  # Legacy/explicit override: write a plain JSONL file, bypassing the session system.
+  mkdir -p "$(dirname "$AGENT_FALLBACK_LOG")"
+  timestamp="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  if command -v jq >/dev/null 2>&1; then
+    jq -nc --arg ts "$timestamp" --arg source "$source_val" --arg reason "$reason" \
+      --arg attempted "$attempted" --arg tag "$tag" --arg cwd "$PWD" \
+      --argjson est_tokens "${est_tokens:-null}" \
+      '{timestamp:$ts, cwd:$cwd, source:$source, reason:$reason, attempted:$attempted, tag:$tag, est_tokens:$est_tokens}' \
+      >> "$AGENT_FALLBACK_LOG"
+  else
+    esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+    printf '{"timestamp":"%s","cwd":"%s","source":"%s","reason":"%s","attempted":"%s","tag":"%s","est_tokens":%s}\n' \
+      "$timestamp" "$(esc "$PWD")" "$(esc "$source_val")" "$(esc "$reason")" \
+      "$(esc "$attempted")" "$(esc "$tag")" "${est_tokens:-null}" >> "$AGENT_FALLBACK_LOG"
+  fi
+  echo "logged fallback: $AGENT_FALLBACK_LOG"
+  exit 0
+fi
+
+if command -v jq >/dev/null 2>&1; then
+  entry="$(jq -nc --arg source "$source_val" --arg reason "$reason" --arg attempted "$attempted" \
+    --arg tag "$tag" --arg cwd "$PWD" --argjson est_tokens "${est_tokens:-null}" \
+    '{cwd:$cwd, source:$source, reason:$reason, attempted:$attempted, tag:$tag, est_tokens:$est_tokens}')"
+else
+  esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+  entry="{\"cwd\":\"$(esc "$PWD")\",\"source\":\"$(esc "$source_val")\",\"reason\":\"$(esc "$reason")\",\"attempted\":\"$(esc "$attempted")\",\"tag\":\"$(esc "$tag")\",\"est_tokens\":${est_tokens:-null}}"
+fi
+
+journal_append "fallback" "$entry"
+echo "logged fallback to session: $(journal_session_dir)/fallback.jsonl"

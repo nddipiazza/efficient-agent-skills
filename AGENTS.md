@@ -93,3 +93,25 @@ and over.
 If no parser/watcher exists for the log format or output you're facing, write one
 (a short Python/shell script) that emits a minimal summary, and add it to `bin/`
 rather than repeatedly reading the raw stream by hand in this and future sessions.
+
+## Sessions and the activity journal
+
+At the start of a task, run `bin/session-init <name>` (name it after the task/issue)
+so everything below journals into one place: `~/.efficient-skills/<name>/`. If you
+skip this, tools auto-create an `adhoc-*` session on first use rather than failing —
+but a deliberately named session is much easier to review afterward.
+
+Every tier of this policy writes structured JSONL into the current session, with no
+extra effort required beyond calling the tools normally:
+
+- `ast.jsonl` — every `ast-skills` MCP call (tier 1), written by
+  `ast-skills/mcp-server/src/journal.js`.
+- `tools.jsonl` — every `bin/*` accelerator call (tiers 2–3): `run-quiet`,
+  `wait-for-log`, `json-peek`, `diff-stat-first`, `watch-file-event`.
+- `fallback.jsonl` — every tier-4 fallback, written by `log-fallback`.
+
+A developer can point the Electron GUI in `gui/` (`cd gui && npm install && npm start`)
+at `~/.efficient-skills/` to watch this activity live — session list, per-tier tables,
+and a running "estimated tokens saved vs. spent on fallback" count — instead of that
+information only existing inside your transcript. Run `bin/session-current --stats`
+for the same counts without a GUI.

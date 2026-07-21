@@ -16,8 +16,14 @@
 # Cross-platform: implemented as a pure-bash byte-offset poll (no `timeout`,
 # `gtimeout`, or GNU-only `tail -F` flags required), so it behaves identically on
 # Linux, macOS, and Windows via Git Bash or WSL.
+#
+# Journals one entry per invocation to the current session's tools.jsonl (see
+# bin/lib/journal.sh, bin/session-init) for the Electron GUI under gui/ to display.
 
 set -u
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/journal.sh
+source "$here/lib/journal.sh"
 
 file="${1:-}"
 pattern="${2:-}"
@@ -28,28 +34,42 @@ if [[ -z "$file" || -z "$pattern" ]]; then
   exit 2
 fi
 
+journal_wait_result() {
+  # $1 = outcome (matched|timeout), $2 = matched line or empty, $3 = elapsed seconds
+  if command -v jq >/dev/null 2>&1; then
+    local entry
+    entry="$(jq -nc --arg tool "wait-for-log" --arg file "$file" --arg pattern "$pattern" \
+      --arg outcome "$1" --arg matched_line "${2:-}" --argjson elapsed_s "${3:-0}" \
+      '{tool:$tool, file:$file, pattern:$pattern, outcome:$outcome, matched_line:$matched_line, elapsed_s:$elapsed_s}')"
+    journal_append "tools" "$entry"
+  fi
+}
+
+start_ts=$(date +%s)
+
 # Case 1: read from stdin (e.g. piped from a running process's stdout).
 if [[ "$file" == "-" ]]; then
-  start_ts=$(date +%s)
   while IFS= read -r line; do
     if [[ "$line" =~ $pattern ]]; then
       echo "MATCH: $line"
+      journal_wait_result "matched" "$line" "$(( $(date +%s) - start_ts ))"
       exit 0
     fi
     now_ts=$(date +%s)
     if (( now_ts - start_ts > timeout_s )); then
       echo "TIMEOUT: pattern not seen within ${timeout_s}s" >&2
+      journal_wait_result "timeout" "" "$timeout_s"
       exit 1
     fi
   done
   echo "TIMEOUT: stream ended before pattern matched" >&2
+  journal_wait_result "stream_ended" "" "$(( $(date +%s) - start_ts ))"
   exit 1
 fi
 
 # Case 2: watch a growing file by name. Poll every 0.3s for new bytes rather than
 # depending on GNU-only `tail --follow=name`/`timeout` flags, so behavior is
 # identical on Linux, macOS, and Windows (Git Bash/WSL).
-start_ts=$(date +%s)
 last_size=0
 [[ -f "$file" ]] && last_size=$(wc -c < "$file" 2>/dev/null || echo 0)
 
@@ -62,6 +82,7 @@ while true; do
       matched_line="$(printf '%s\n' "$new_content" | grep -m1 -E "$pattern")"
       if [[ -n "$matched_line" ]]; then
         echo "MATCH: $matched_line"
+        journal_wait_result "matched" "$matched_line" "$(( $(date +%s) - start_ts ))"
         exit 0
       fi
     fi
@@ -69,6 +90,7 @@ while true; do
   now_ts=$(date +%s)
   if (( now_ts - start_ts > timeout_s )); then
     echo "TIMEOUT: pattern not seen within ${timeout_s}s" >&2
+    journal_wait_result "timeout" "" "$timeout_s"
     exit 1
   fi
   sleep 0.3

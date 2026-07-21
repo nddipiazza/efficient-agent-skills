@@ -7,6 +7,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { listSkills, getSkillBySlug, readSkillMarkdown, readSkillRecipeYml } from './catalog.js';
 import { runJavaRecipe } from './run-java-recipe.js';
+import { appendJournal } from './journal.js';
 
 // Factory so tests can create a fresh server instance and connect it to an in-memory transport
 // instead of stdio.
@@ -40,6 +41,11 @@ server.registerTool(
       description: s.description,
       runnable_via_mcp: s.hasRecipeYml,
     }));
+    appendJournal('ast', {
+      tool: 'list_skills',
+      language: language || null,
+      result_count: summary.length,
+    });
     return {
       content: [{ type: 'text', text: JSON.stringify(summary, null, 2) }],
     };
@@ -63,6 +69,7 @@ server.registerTool(
   async ({ slug }) => {
     const skill = getSkillBySlug(slug);
     if (!skill) {
+      appendJournal('ast', { tool: 'get_skill', slug, success: false, error: 'unknown slug' });
       return {
         isError: true,
         content: [{ type: 'text', text: `No skill found with slug "${slug}". Call list_skills to see valid slugs.` }],
@@ -80,7 +87,17 @@ server.registerTool(
           'whichever keys above are placeholders (e.g. `{ "fullyQualifiedTypeName": "org.apache.tika.parser.pdf.PDFParserConfig" }`).'
       );
     }
-    return { content: [{ type: 'text', text: parts.join('') }] };
+    const text = parts.join('');
+    appendJournal('ast', {
+      tool: 'get_skill',
+      slug,
+      language: skill.language,
+      toolchain: skill.toolchain,
+      success: true,
+      output_bytes: text.length,
+      est_tokens_saved: Math.round(text.length / 4),
+    });
+    return { content: [{ type: 'text', text }] };
   }
 );
 
@@ -124,12 +141,19 @@ server.registerTool(
   async ({ slug, targetProjectDir, mode, options }) => {
     const skill = getSkillBySlug(slug);
     if (!skill) {
+      appendJournal('ast', { tool: 'run_java_recipe', slug, success: false, error: 'unknown slug' });
       return {
         isError: true,
         content: [{ type: 'text', text: `No skill found with slug "${slug}". Call list_skills to see valid slugs.` }],
       };
     }
     if (skill.language !== 'java' || !skill.hasRecipeYml) {
+      appendJournal('ast', {
+        tool: 'run_java_recipe',
+        slug,
+        success: false,
+        error: 'not runnable via MCP (no recipe.yml)',
+      });
       return {
         isError: true,
         content: [
@@ -144,11 +168,21 @@ server.registerTool(
     }
     try {
       const result = await runJavaRecipe({ recipeYmlPath: skill.recipeYmlPath, targetProjectDir, mode, options });
+      appendJournal('ast', {
+        tool: 'run_java_recipe',
+        slug,
+        targetProjectDir,
+        mode: mode || 'dryRun',
+        success: result.success,
+        matched: result.matched ?? null,
+        patch_bytes: result.patch ? result.patch.length : 0,
+      });
       return {
         isError: !result.success,
         content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
       };
     } catch (err) {
+      appendJournal('ast', { tool: 'run_java_recipe', slug, targetProjectDir, success: false, error: err.message });
       return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
     }
   }

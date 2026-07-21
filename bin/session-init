@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# session-init: start (or switch to) a named session so all subsequent bin/*
+# tool invocations and ast-skills MCP calls journal into the same directory,
+# which the Electron GUI can then point at.
+#
+# Usage:
+#   session-init [name]
+#
+# If [name] is omitted, a timestamp-based name is generated. Prints the
+# resulting session directory path. Also writes ~/.efficient-skills/.current-session
+# so later, separate shell invocations (including a fresh subprocess per agent
+# tool call, which won't inherit exported env vars) still resolve to this session
+# without needing EFFICIENT_SKILLS_SESSION_DIR re-exported every time.
+#
+# To override for a single command instead of switching the whole machine's
+# "current" session, set EFFICIENT_SKILLS_SESSION_DIR yourself rather than
+# calling this script.
+
+set -u
+
+root="${EFFICIENT_SKILLS_ROOT:-$HOME/.efficient-skills}"
+name="${1:-session-$(date -u +%Y%m%dT%H%M%SZ)}"
+dir="$root/$name"
+
+mkdir -p "$dir"
+
+ts="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+if command -v jq >/dev/null 2>&1; then
+  jq -n --arg name "$name" --arg ts "$ts" --arg cwd "$PWD" \
+    '{name:$name, started_at:$ts, cwd:$cwd}' > "$dir/session.json"
+else
+  printf '{"name":"%s","started_at":"%s","cwd":"%s"}\n' "$name" "$ts" "$PWD" > "$dir/session.json"
+fi
+
+mkdir -p "$root"
+printf '%s\n' "$dir" > "$root/.current-session"
+
+echo "$dir"

@@ -1,0 +1,13 @@
+{
+  "name": "efficient-agent-skills-gui",
+  "version": "1.0.0",
+  "description": "Electron GUI that tails the ~/.efficient-skills session journals (ast.jsonl, fallback.jsonl, tools.jsonl) written by the bin/* toolkit and the ast-skills MCP server, so a developer can watch token-saving activity happen locally instead of it living only in an agent's transcript.",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^33.0.0"
+  }
+}

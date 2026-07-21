@@ -59,8 +59,26 @@ and [`docs/philosophy.md`](./docs/philosophy.md) for the full rationale.
     necessary, so the fallback path is never silent.
   - `fallback-report` — deterministic summary of the fallback registry (top reasons/
     sources), used to spot patterns worth turning into a new parser or skill.
+  - `session-init` — start (or switch to) a named session directory under
+    `~/.efficient-skills/` so all of the above journal into one place.
+  - `session-current` — print (or `--stats` on) the currently active session.
+  - `lib/journal.sh` — shared helper the scripts above source to resolve the
+    current session and append journal entries; not meant to be run directly.
 - **`examples/`** — before/after transcripts showing token cost of the naive approach
   vs. the tool-assisted approach.
+- **`gui/`** — an Electron app that tails `~/.efficient-skills/<session>/*.jsonl` and
+  displays AST calls, tool calls, and fallbacks live, with a running "tokens saved vs.
+  spent" count. See [`gui/README.md`](./gui/README.md).
+
+## Sessions: where the activity trail lives
+
+Every `bin/*` script and every `ast-skills` MCP tool call journals what it did to
+`~/.efficient-skills/<session>/*.jsonl` (`ast.jsonl`, `tools.jsonl`, `fallback.jsonl`).
+Run `bin/session-init <name>` at the start of a task to name the session, or just
+start using the tools — an `adhoc-*` session is created automatically so nothing is
+ever silently dropped. `bin/session-current --stats` prints counts without a GUI;
+`gui/` gives a live visual view. See [`AGENTS.md`](./AGENTS.md#sessions-and-the-activity-journal)
+for the full convention.
 
 ## Installing the toolkit
 

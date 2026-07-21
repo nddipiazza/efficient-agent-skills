@@ -1,6 +1,11 @@
 *.log
 .DS_Store
 
+# GUI (Electron)
+gui/node_modules/
+gui/dist/
+gui/out/
+
 # --- from vendored ast-skills/ ---
 ast-skills/**/target/
 ast-skills/**/*.class

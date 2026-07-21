@@ -8,6 +8,9 @@
 #   diff-stat-first --show <path> [git-diff-args...]  # full diff for one path
 
 set -u
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/journal.sh
+source "$here/lib/journal.sh"
 
 if [[ "${1:-}" == "--show" ]]; then
   shift
@@ -17,7 +20,21 @@ if [[ "${1:-}" == "--show" ]]; then
     echo "usage: diff-stat-first --show <path> [git-diff-args...]" >&2
     exit 2
   fi
-  git --no-pager diff "$@" -- "$path"
+  full_diff="$(git --no-pager diff "$@" -- "$path")"
+  printf '%s\n' "$full_diff"
+  bytes="${#full_diff}"
+  if command -v jq >/dev/null 2>&1; then
+    entry="$(jq -nc --arg tool "diff-stat-first" --arg mode "show" --arg path "$path" \
+      --argjson bytes "$bytes" '{tool:$tool, mode:$mode, path:$path, output_bytes:$bytes}')"
+    journal_append "tools" "$entry"
+  fi
 else
-  git --no-pager diff --stat "$@"
+  stat_out="$(git --no-pager diff --stat "$@")"
+  printf '%s\n' "$stat_out"
+  files_changed="$(printf '%s\n' "$stat_out" | grep -c '|' || true)"
+  if command -v jq >/dev/null 2>&1; then
+    entry="$(jq -nc --arg tool "diff-stat-first" --arg mode "stat" \
+      --argjson files_changed "${files_changed:-0}" '{tool:$tool, mode:$mode, files_changed:$files_changed}')"
+    journal_append "tools" "$entry"
+  fi
 fi

@@ -1,0 +1,81 @@
+/* Minimal, dependency-free styling - a dev tool, not a product UI. */
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  background: #0f1115;
+  color: #e6e6e6;
+  font-size: 13px;
+}
+#app { display: flex; height: 100vh; }
+
+#sidebar {
+  width: 260px;
+  background: #14161c;
+  border-right: 1px solid #262a33;
+  padding: 12px;
+  overflow-y: auto;
+}
+#sidebar h1 { font-size: 14px; margin: 0 0 4px 0; color: #9fd3ff; }
+#root-path { font-size: 10px; color: #6b7280; margin-bottom: 10px; word-break: break-all; }
+#session-list { list-style: none; margin: 0; padding: 0; }
+#session-list li {
+  padding: 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  margin-bottom: 4px;
+  border: 1px solid transparent;
+}
+#session-list li:hover { background: #1c2029; }
+#session-list li.selected { background: #1c2029; border-color: #3a7bd5; }
+#session-list .session-name { font-weight: 600; display: block; }
+#session-list .session-meta { font-size: 10px; color: #8b93a1; }
+#session-list .session-counts { font-size: 10px; color: #6b7280; margin-top: 2px; }
+
+#content { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
+#stats-bar {
+  display: flex;
+  gap: 16px;
+  padding: 12px 16px;
+  border-bottom: 1px solid #262a33;
+  background: #14161c;
+}
+.stat { display: flex; flex-direction: column; }
+.stat-label { font-size: 10px; color: #8b93a1; text-transform: uppercase; letter-spacing: 0.04em; }
+.stat-value { font-size: 20px; font-weight: 700; }
+.stat-good .stat-value { color: #55d68a; }
+.stat-warn .stat-value { color: #f0a742; }
+
+#tabs { display: flex; gap: 4px; padding: 8px 16px; border-bottom: 1px solid #262a33; }
+.tab-btn {
+  background: transparent;
+  border: none;
+  color: #8b93a1;
+  padding: 6px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.tab-btn:hover { background: #1c2029; }
+.tab-btn.active { background: #2a3040; color: #fff; }
+
+.panel { display: none; overflow-y: auto; flex: 1; padding: 0 16px 16px; }
+.panel.active { display: block; }
+
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+th { text-align: left; color: #8b93a1; font-weight: 600; padding: 6px 8px; border-bottom: 1px solid #262a33; position: sticky; top: 0; background: #0f1115; }
+td { padding: 6px 8px; border-bottom: 1px solid #1c2029; vertical-align: top; }
+tr:hover td { background: #171a21; }
+
+.ok { color: #55d68a; }
+.fail { color: #ef6a6a; }
+
+#empty-state {
+  display: none;
+  padding: 40px;
+  color: #6b7280;
+  text-align: center;
+}
+#app.no-session #empty-state { display: block; }
+#app.no-session #stats-bar, #app.no-session #tabs, #app.no-session .panel { display: none; }

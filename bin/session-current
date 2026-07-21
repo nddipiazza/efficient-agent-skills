@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# session-current: print the currently active session directory (creating a
+# default "adhoc" one via lib/journal.sh if none has been started yet).
+#
+# Usage: session-current [--stats]
+#   --stats  also print counts of ast/fallback/tools journal entries so far,
+#            without dumping the journal contents (deterministic summary,
+#            same philosophy as fallback-report/check-deps).
+
+set -u
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/journal.sh
+source "$here/lib/journal.sh"
+
+dir="$(journal_session_dir)"
+echo "$dir"
+
+if [[ "${1:-}" == "--stats" ]]; then
+  for category in ast fallback tools; do
+    f="$dir/$category.jsonl"
+    if [[ -f "$f" ]]; then
+      count="$(wc -l < "$f" | tr -d ' ')"
+    else
+      count=0
+    fi
+    printf '  %-10s %s entries\n' "$category" "$count"
+  done
+fi

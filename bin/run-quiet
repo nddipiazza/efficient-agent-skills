@@ -10,8 +10,14 @@
 #
 # Full output is always preserved on disk (path printed on failure) in case more
 # context is needed - but it is not sent to the LLM unless the agent asks for it.
+#
+# Journals one entry per invocation to the current session's tools.jsonl (see
+# bin/lib/journal.sh, bin/session-init) for the Electron GUI under gui/ to display.
 
 set -u
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/journal.sh
+source "$here/lib/journal.sh"
 
 tail_lines=40
 if [[ "${1:-}" == "-n" ]]; then
@@ -34,6 +40,15 @@ log_file="$(mktemp "${TMPDIR:-/tmp}/run-quiet.XXXXXX")"
 
 "$@" > "$log_file" 2>&1
 status=$?
+out_bytes="$(wc -c < "$log_file" 2>/dev/null | tr -d ' ')"
+est_tokens_saved=$(( out_bytes / 4 ))
+
+if command -v jq >/dev/null 2>&1; then
+  entry="$(jq -nc --arg tool "run-quiet" --arg cmd "$*" --arg status "$status" \
+    --argjson out_bytes "${out_bytes:-0}" --argjson est_tokens_saved "$est_tokens_saved" \
+    '{tool:$tool, command:$cmd, exit_status:($status|tonumber), output_bytes:$out_bytes, est_tokens_saved:$est_tokens_saved}')"
+  journal_append "tools" "$entry"
+fi
 
 if [[ $status -eq 0 ]]; then
   echo "OK: $* (exit 0)"

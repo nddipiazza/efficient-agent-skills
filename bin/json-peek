@@ -14,6 +14,9 @@
 # falling back to dumping the raw file.
 
 set -u
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/journal.sh
+source "$here/lib/journal.sh"
 
 if [[ $# -lt 2 ]]; then
   echo "usage: json-peek <file|-> <jq-path> [<jq-path> ...]" >&2
@@ -32,6 +35,13 @@ if [[ "$src" == "-" ]]; then
   json_data="$(cat)"
 fi
 
+source_bytes=0
+if [[ "$src" == "-" ]]; then
+  source_bytes="${#json_data}"
+elif [[ -f "$src" ]]; then
+  source_bytes="$(wc -c < "$src" 2>/dev/null | tr -d ' ')"
+fi
+
 for path in "$@"; do
   if [[ "$src" == "-" ]]; then
     val="$(printf '%s' "$json_data" | jq -r "$path // \"<null>\"" 2>/dev/null)"
@@ -44,3 +54,9 @@ for path in "$@"; do
     echo "$path: $val"
   fi
 done
+
+est_tokens_saved=$(( source_bytes / 4 ))
+entry="$(jq -nc --arg tool "json-peek" --arg src "$src" --arg paths "$*" \
+  --argjson source_bytes "${source_bytes:-0}" --argjson est_tokens_saved "$est_tokens_saved" \
+  '{tool:$tool, source:$src, paths:$paths, source_bytes:$source_bytes, est_tokens_saved:$est_tokens_saved}')"
+journal_append "tools" "$entry"

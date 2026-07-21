@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>efficient-agent-skills — token-frugal activity journal</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <aside id="sidebar">
+      <h1>Sessions</h1>
+      <div id="root-path"></div>
+      <ul id="session-list"></ul>
+    </aside>
+    <main id="content">
+      <header id="stats-bar">
+        <div class="stat">
+          <span class="stat-label">AST skill calls</span>
+          <span class="stat-value" id="stat-ast">0</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Tool calls (tiers 2–3)</span>
+          <span class="stat-value" id="stat-tools">0</span>
+        </div>
+        <div class="stat stat-warn">
+          <span class="stat-label">Fallbacks (tier 4)</span>
+          <span class="stat-value" id="stat-fallback">0</span>
+        </div>
+        <div class="stat stat-good">
+          <span class="stat-label">Est. tokens saved</span>
+          <span class="stat-value" id="stat-tokens-saved">0</span>
+        </div>
+        <div class="stat stat-warn">
+          <span class="stat-label">Est. tokens spent on fallback</span>
+          <span class="stat-value" id="stat-tokens-spent">0</span>
+        </div>
+      </header>
+
+      <nav id="tabs">
+        <button class="tab-btn active" data-tab="ast">AST skills</button>
+        <button class="tab-btn" data-tab="tools">Tools (logs/JSON/diff/watch)</button>
+        <button class="tab-btn" data-tab="fallback">Fallbacks</button>
+      </nav>
+
+      <section id="panel-ast" class="panel active">
+        <table>
+          <thead><tr><th>Time</th><th>Tool</th><th>Skill / Slug</th><th>Language</th><th>Result</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </section>
+
+      <section id="panel-tools" class="panel">
+        <table>
+          <thead><tr><th>Time</th><th>Tool</th><th>Detail</th><th>Result</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </section>
+
+      <section id="panel-fallback" class="panel">
+        <table>
+          <thead><tr><th>Time</th><th>Source</th><th>Reason</th><th>Attempted</th><th>Est. tokens</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </section>
+
+      <div id="empty-state">Select a session on the left, or run <code>bin/session-init</code> to start one.</div>
+    </main>
+  </div>
+  <script src="renderer.js"></script>
+</body>
+</html>

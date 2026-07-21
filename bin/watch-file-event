@@ -16,6 +16,9 @@
 # requiring coreutils to be installed.
 
 set -u
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/journal.sh
+source "$here/lib/journal.sh"
 
 path="${1:-}"
 event="${2:-modify}"
@@ -25,6 +28,17 @@ if [[ -z "$path" ]]; then
   echo "usage: watch-file-event <path> <create|modify|delete|close_write> [timeout_seconds]" >&2
   exit 2
 fi
+
+journal_watch_result() {
+  # $1 = outcome (event|timeout), $2 = backend used
+  if command -v jq >/dev/null 2>&1; then
+    local entry
+    entry="$(jq -nc --arg tool "watch-file-event" --arg path "$path" --arg event "$event" \
+      --arg outcome "$1" --arg backend "$2" \
+      '{tool:$tool, path:$path, event:$event, outcome:$outcome, backend:$backend}')"
+    journal_append "tools" "$entry"
+  fi
+}
 
 portable_mtime() {
   # $1 = path. Prints epoch mtime, or empty if the path doesn't exist.
@@ -42,9 +56,11 @@ if command -v inotifywait >/dev/null 2>&1; then
   rc=$?
   if [[ $rc -eq 0 ]]; then
     echo "EVENT: $result"
+    journal_watch_result "event" "inotifywait"
     exit 0
   else
     echo "TIMEOUT: no '$event' event on $path within ${timeout_s}s" >&2
+    journal_watch_result "timeout" "inotifywait"
     exit 1
   fi
 
@@ -59,11 +75,13 @@ elif command -v fswatch >/dev/null 2>&1; then
         now_ts=$(date +%s)
         if (( now_ts - start_ts > timeout_s )); then
           echo "TIMEOUT: $path not deleted within ${timeout_s}s" >&2
+          journal_watch_result "timeout" "fswatch"
           exit 1
         fi
         fswatch -1 -t --event Removed "$(dirname "$path")" >/dev/null 2>&1 || sleep 1
       done
       echo "EVENT: $path deleted"
+      journal_watch_result "event" "fswatch"
       exit 0
       ;;
     *)
@@ -76,9 +94,11 @@ elif command -v fswatch >/dev/null 2>&1; then
       )"
       if [[ -n "$result" ]]; then
         echo "EVENT: $result"
+        journal_watch_result "event" "fswatch"
         exit 0
       fi
       echo "TIMEOUT: no '$event' event on $path within ${timeout_s}s" >&2
+      journal_watch_result "timeout" "fswatch"
       exit 1
       ;;
   esac
@@ -95,6 +115,7 @@ else
     now_ts=$(date +%s)
     if (( now_ts - start_ts > timeout_s )); then
       echo "TIMEOUT: no '$event' event on $path within ${timeout_s}s" >&2
+      journal_watch_result "timeout" "poll"
       exit 1
     fi
 
@@ -103,16 +124,19 @@ else
 
     if [[ "$event" == "delete" && $before_exists -eq 1 && $now_exists -eq 0 ]]; then
       echo "EVENT: $path deleted"
+      journal_watch_result "event" "poll"
       exit 0
     fi
     if [[ "$event" == "create" && $before_exists -eq 0 && $now_exists -eq 1 ]]; then
       echo "EVENT: $path created"
+      journal_watch_result "event" "poll"
       exit 0
     fi
     if [[ $now_exists -eq 1 ]]; then
       after_mtime="$(portable_mtime "$path")"
       if [[ -n "$after_mtime" && "$after_mtime" != "$before_mtime" && "$event" != "delete" && "$event" != "create" ]]; then
         echo "EVENT: $path changed"
+        journal_watch_result "event" "poll"
         exit 0
       fi
       before_mtime="$after_mtime"
