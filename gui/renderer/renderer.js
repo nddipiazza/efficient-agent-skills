@@ -23,20 +23,33 @@ function renderAst(entries) {
     .slice()
     .reverse()
     .map((e) => {
+      // Two schemas can appear here: the vendored MCP server's own journal
+      // calls (tool/slug/language/...) and self-reported entries from
+      // `bin/log-ast` for any other AST tool (skill/target/result/...).
+      // Normalize both to the same four display columns.
+      const toolCol = e.tool || e.skill || '';
+      const detail = e.slug || e.target || e.language || '';
+      const languageCol = e.language || '';
       const success = e.success !== false && !e.error;
-      const detail = e.slug || e.language || '';
+      const matchedVal = e.matched === true || e.matched === 'true'
+        ? true
+        : e.matched === false || e.matched === 'false'
+        ? false
+        : e.matched;
       const result = e.error
         ? `<span class="fail">${escapeHtml(e.error)}</span>`
         : e.result_count !== undefined
         ? `${e.result_count} skills`
-        : e.matched !== undefined
-        ? (e.matched ? 'matched' : 'no match')
+        : e.result
+        ? `${escapeHtml(e.result)}`
+        : matchedVal !== undefined
+        ? (matchedVal ? 'matched' : 'no match')
         : e.est_tokens_saved
         ? `<span class="ok">~${e.est_tokens_saved} tokens saved</span>`
         : success
         ? '<span class="ok">ok</span>'
         : '';
-      return `<tr><td>${fmtTime(e.timestamp)}</td><td>${escapeHtml(e.tool)}</td><td>${escapeHtml(detail)}</td><td>${escapeHtml(e.language || '')}</td><td>${result}</td></tr>`;
+      return `<tr><td>${fmtTime(e.timestamp)}</td><td>${escapeHtml(toolCol)}</td><td>${escapeHtml(detail)}</td><td>${escapeHtml(languageCol)}</td><td>${result}</td></tr>`;
     })
     .join('');
 }

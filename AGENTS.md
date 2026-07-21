@@ -13,6 +13,23 @@ AST-based skill in `ast-skills/` (vendored in this repo; MCP server under
 `ast-skills/mcp-server/`) already answers it deterministically. Use it instead of
 reading files by hand. See `ast-skills/README.md` for the full skill catalog.
 
+**This applies no matter which concrete AST tool/server actually handles the call.**
+Your environment may have its own `ast-skills` MCP server (or an entirely different
+AST tool — an LSP, `jscodeshift`, `libcst`, `goast`, an IDE command) already
+registered and reachable, separate from the vendored copy in this repo. Use whichever
+one is available — do not skip tier 1 just because the exact instrumented copy in
+`ast-skills/mcp-server/` isn't the one wired up. Because journaling can't be assumed
+to happen automatically in that case, **immediately after any AST-tool call, self-report
+it** by running:
+
+```
+bin/log-ast --skill <name> --target <what-you-searched-for> --result <short-summary> [--matched true|false] [--tag <task-id>]
+```
+
+Do this every time, regardless of whether the tool happened to be the vendored
+MCP server (which also journals automatically) or something else entirely. The
+journal should reflect tier-1 usage accurately either way.
+
 ## 2. Event-driven wake-up over polling or streaming
 
 If you need to know when something happens (a build finishes, a server becomes ready,
@@ -104,8 +121,11 @@ but a deliberately named session is much easier to review afterward.
 Every tier of this policy writes structured JSONL into the current session, with no
 extra effort required beyond calling the tools normally:
 
-- `ast.jsonl` — every `ast-skills` MCP call (tier 1), written by
-  `ast-skills/mcp-server/src/journal.js`.
+- `ast.jsonl` — every tier-1 AST-tool use. Written automatically by
+  `ast-skills/mcp-server/src/journal.js` *when that vendored server is the one
+  handling the call*; otherwise the agent must self-report with `bin/log-ast`
+  (see "AST / structural code tools first" above) so this file is complete
+  regardless of which AST server/CLI actually ran.
 - `tools.jsonl` — every `bin/*` accelerator call (tiers 2–3): `run-quiet`,
   `wait-for-log`, `json-peek`, `diff-stat-first`, `watch-file-event`.
 - `fallback.jsonl` — every tier-4 fallback, written by `log-fallback`.

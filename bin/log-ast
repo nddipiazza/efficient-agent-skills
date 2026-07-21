@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# log-ast: self-reporting hook for tier-1 (AST-based) tool use.
+#
+# Why this exists instead of relying on MCP-server instrumentation:
+# the ast-skills MCP server bundled in ast-skills/mcp-server/ journals to
+# ast.jsonl automatically *only when that exact server process is the one
+# handling the call*. In practice an agent environment (e.g. GitHub Copilot
+# CLI) may already have a different ast-skills MCP server pre-registered,
+# invoke the skill's underlying CLI/Maven command directly, or use some
+# other AST tool entirely (jscodeshift, libcst, goast, an IDE's LSP, etc.).
+# None of those paths are guaranteed to go through our instrumented code.
+#
+# So: log-ast does NOT require any particular server. Any agent following
+# this project's policy must call it immediately after using an AST-based
+# tool, regardless of how that tool was invoked, so the journal (and the
+# GUI) reflect tier-1 usage accurately.
+#
+# Usage:
+#   log-ast --skill <name-or-tool> --target <what-it-was-run-against> \
+#           --result <short-summary> [--matched true|false] \
+#           [--tag "task-or-issue-id"] [--est-bytes-saved <n>]
+#
+# Field names (skill, target, result, matched) are generic on purpose since
+# log-ast may be reporting on any AST tool, not just this repo's vendored
+# ast-skills MCP server (see AGENTS.md's "AST / structural code tools first").
+# The GUI's ast.jsonl renderer understands both this schema and the one
+# ast-skills/mcp-server/src/create-server.js writes automatically
+# (tool/slug/language/matched/est_tokens_saved), so entries look consistent
+# in the Electron GUI regardless of which path populated the journal.
+#
+# Examples:
+#   log-ast --skill find-method-callers \
+#           --target "org.apache.tika.parser.mp3.MpegStream calculateFrameLength(..)" \
+#           --result "1 call site found" --matched true --tag TIKA-4791 \
+#           --est-bytes-saved 12000
+#
+#   log-ast --skill jscodeshift-find-usages --target "src/**/*.ts:renderWidget" \
+#           --result "7 call sites" --matched true
+#
+# Appends one JSON line to the current session's ast.jsonl (see
+# `session-init`/`session-current`;
+# ~/.efficient-skills/<session>/ast.jsonl), which the Electron GUI tails
+# and displays live, same as tools.jsonl and fallback.jsonl.
+#
+# Refuses to log without --skill and --result: there is no silent/optional
+# path through this script, matching log-fallback's accountability model.
+
+set -u
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/journal.sh
+source "$here/lib/journal.sh"
+
+skill=""
+target=""
+result=""
+matched=""
+tag=""
+est_bytes_saved=""
+language=""
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --skill) skill="$2"; shift 2 ;;
+    --target) target="$2"; shift 2 ;;
+    --result) result="$2"; shift 2 ;;
+    --matched) matched="$2"; shift 2 ;;
+    --tag) tag="$2"; shift 2 ;;
+    --est-bytes-saved) est_bytes_saved="$2"; shift 2 ;;
+    --language) language="$2"; shift 2 ;;
+    *)
+      echo "unknown argument: $1" >&2
+      echo "usage: log-ast --skill <name> --target <what> --result <summary> [--matched true|false] [--tag <id>] [--est-bytes-saved <n>] [--language <lang>]" >&2
+      exit 2
+      ;;
+  esac
+done
+
+if [[ -z "$skill" || -z "$result" ]]; then
+  echo "error: --skill and --result are both required." >&2
+  echo "This tool exists so tier-1 AST usage is always visible in the journal," >&2
+  echo "no matter which AST server/CLI/toolchain actually ran it." >&2
+  echo "usage: log-ast --skill <name> --target <what> --result <summary> [--matched true|false] [--tag <id>] [--est-bytes-saved <n>] [--language <lang>]" >&2
+  exit 2
+fi
+
+est_tokens_saved=""
+if [[ -n "$est_bytes_saved" ]]; then
+  est_tokens_saved=$(( est_bytes_saved / 4 ))
+fi
+
+if command -v jq >/dev/null 2>&1; then
+  entry="$(jq -nc --arg skill "$skill" --arg target "$target" --arg result "$result" \
+    --arg matched "$matched" --arg tag "$tag" --arg cwd "$PWD" --arg language "$language" \
+    --argjson est_tokens_saved "${est_tokens_saved:-null}" \
+    '{cwd:$cwd, skill:$skill, target:$target, result:$result, matched:$matched, tag:$tag, language:$language, est_tokens_saved:$est_tokens_saved}')"
+else
+  esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+  entry="{\"cwd\":\"$(esc "$PWD")\",\"skill\":\"$(esc "$skill")\",\"target\":\"$(esc "$target")\",\"result\":\"$(esc "$result")\",\"matched\":\"$(esc "$matched")\",\"tag\":\"$(esc "$tag")\",\"language\":\"$(esc "$language")\",\"est_tokens_saved\":${est_tokens_saved:-null}}"
+fi
+
+journal_append "ast" "$entry"
+echo "logged ast-skill use to session: $(journal_session_dir)/ast.jsonl"
