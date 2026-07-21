@@ -1,5 +1,9 @@
 # efficient-agent-skills
 
+📖 **[Full documentation](https://nddipiazza.github.io/efficient-agent-skills/)** —
+quickstart, usage guide (with real command examples per tier), and a walkthrough
+of the monitor GUI.
+
 An agent policy + toolkit for **token-frugal** coding agents — now a single,
 self-contained repo. It includes:
 
@@ -36,6 +40,25 @@ decision-relevant result, never for the raw stream.
 See [`AGENTS.md`](./AGENTS.md) for the machine-readable policy an agent should load,
 and [`docs/philosophy.md`](./docs/philosophy.md) for the full rationale.
 
+## How should people actually use this?
+
+1. **Point your agent's instructions/system-prompt include at [`AGENTS.md`](./AGENTS.md)**
+   so it loads the tier ordering and the hard rule that raw reads must be logged.
+2. **Run `bin/session-init <task-name>`** before starting a task, so everything the
+   agent does journals into one place: `~/.efficient-skills/<task-name>/`.
+3. **Start the monitor (`cd gui && npm install && npm start`)** and leave it running
+   while the agent works, so you can watch — live — whether it's actually using AST
+   tools/parsers/event-waits or quietly falling back to raw reads.
+4. **Periodically run `bin/fallback-report`** (or check the Fallback tab in the GUI)
+   to see if a fallback reason is recurring — that's a signal a new parser or AST
+   skill is overdue, not that raw reads are acceptable.
+
+See the **[full usage guide](https://nddipiazza.github.io/efficient-agent-skills/usage.html)**
+for a worked example of every tier, and the
+**[monitor walkthrough](https://nddipiazza.github.io/efficient-agent-skills/monitor.html)**
+for how to read each tab of the GUI, including a real example from validating this
+toolkit against an Apache Tika issue.
+
 ## What's in here
 
 - **[`AGENTS.md`](./AGENTS.md)** — drop-in instructions file for Claude/Copilot/other
@@ -59,6 +82,10 @@ and [`docs/philosophy.md`](./docs/philosophy.md) for the full rationale.
     necessary, so the fallback path is never silent.
   - `fallback-report` — deterministic summary of the fallback registry (top reasons/
     sources), used to spot patterns worth turning into a new parser or skill.
+  - `log-ast` — self-reporting hook for tier-1 AST-tool use, for when the AST tool
+    that actually answered the question wasn't the vendored `ast-skills/mcp-server`
+    (a different pre-registered MCP server, an LSP, `jscodeshift`, `libcst`, `goast`,
+    etc.) so `ast.jsonl` stays accurate regardless of which one ran.
   - `session-init` — start (or switch to) a named session directory under
     `~/.efficient-skills/` so all of the above journal into one place.
   - `session-current` — print (or `--stats` on) the currently active session.

@@ -1,3 +1,8 @@
+---
+title: Philosophy
+nav_order: 5
+---
+
 # Philosophy: tokens are a scarce, billed resource
 
 Every message an LLM-based agent reads costs money (input tokens) and degrades

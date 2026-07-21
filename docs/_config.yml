@@ -1,0 +1,36 @@
+title: efficient-agent-skills
+description: >-
+  A token-frugal agent policy and toolkit — AST tools, event-driven
+  wake-ups, and deterministic parsers first; raw text into the LLM
+  context only as a logged last resort.
+remote_theme: just-the-docs/just-the-docs
+color_scheme: dark
+
+logo: null
+
+# Aux links shown top-right of every page
+aux_links:
+  "efficient-agent-skills on GitHub":
+    - "https://github.com/nddipiazza/efficient-agent-skills"
+aux_links_new_tab: true
+
+nav_enabled: true
+search_enabled: true
+
+heading_anchors: true
+
+footer_content: >-
+  Copyright &copy; nddipiazza. Distributed under the MIT License.
+
+callouts:
+  tier1:
+    color: blue
+  tier2:
+    color: green
+  tier3:
+    color: yellow
+  tier4:
+    color: red
+
+plugins:
+  - jekyll-remote-theme
