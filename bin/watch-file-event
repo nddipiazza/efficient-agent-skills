@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# watch-file-event: block until a filesystem event occurs on a path, then return
+# immediately - the event-driven alternative to polling a directory/log in a loop.
+#
+# Usage:
+#   watch-file-event <path> <create|modify|delete|close_write> [timeout_seconds]
+#
+# Requires inotifywait (inotify-tools package). Falls back to a coarse polling loop
+# (with a clear warning) only if inotifywait is unavailable.
+
+set -u
+
+path="${1:-}"
+event="${2:-modify}"
+timeout_s="${3:-300}"
+
+if [[ -z "$path" ]]; then
+  echo "usage: watch-file-event <path> <create|modify|delete|close_write> [timeout_seconds]" >&2
+  exit 2
+fi
+
+if command -v inotifywait >/dev/null 2>&1; then
+  watch_dir="$path"
+  extra_args=()
+  if [[ -f "$path" ]]; then
+    watch_dir="$(dirname "$path")"
+    extra_args=(--include "^$(basename "$path")\$")
+  fi
+  result="$(inotifywait -q -t "$timeout_s" -e "$event" "${extra_args[@]}" "$watch_dir" 2>&1)"
+  rc=$?
+  if [[ $rc -eq 0 ]]; then
+    echo "EVENT: $result"
+    exit 0
+  else
+    echo "TIMEOUT: no '$event' event on $path within ${timeout_s}s" >&2
+    exit 1
+  fi
+else
+  echo "warning: inotifywait not found (install inotify-tools); falling back to polling every 2s" >&2
+  start_ts=$(date +%s)
+  before_mtime="$(stat -c %Y "$path" 2>/dev/null || echo 0)"
+  while true; do
+    sleep 2
+    now_ts=$(date +%s)
+    if (( now_ts - start_ts > timeout_s )); then
+      echo "TIMEOUT: no change on $path within ${timeout_s}s" >&2
+      exit 1
+    fi
+    if [[ ! -e "$path" ]]; then
+      if [[ "$event" == "delete" ]]; then
+        echo "EVENT: $path deleted"
+        exit 0
+      fi
+      continue
+    fi
+    after_mtime="$(stat -c %Y "$path" 2>/dev/null || echo 0)"
+    if [[ "$after_mtime" != "$before_mtime" ]]; then
+      echo "EVENT: $path changed"
+      exit 0
+    fi
+  done
+fi

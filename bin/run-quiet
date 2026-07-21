@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# run-quiet: run a command, but only spend tokens on its output if it fails.
+#
+# Usage:
+#   run-quiet [-n LINES] -- <command> [args...]
+#
+# On success: prints one line "OK: <command> (exit 0)" and nothing else.
+# On failure: prints the last LINES (default 40) lines of combined stdout/stderr,
+#             plus the exit code, so an agent gets just enough to diagnose.
+#
+# Full output is always preserved on disk (path printed on failure) in case more
+# context is needed - but it is not sent to the LLM unless the agent asks for it.
+
+set -u
+
+tail_lines=40
+if [[ "${1:-}" == "-n" ]]; then
+  tail_lines="$2"
+  shift 2
+fi
+
+if [[ "${1:-}" == "--" ]]; then
+  shift
+fi
+
+if [[ $# -eq 0 ]]; then
+  echo "usage: run-quiet [-n LINES] -- <command> [args...]" >&2
+  exit 2
+fi
+
+log_file="$(mktemp -t run-quiet.XXXXXX.log)"
+
+"$@" > "$log_file" 2>&1
+status=$?
+
+if [[ $status -eq 0 ]]; then
+  echo "OK: $* (exit 0)"
+  rm -f "$log_file"
+else
+  echo "FAIL: $* (exit $status)"
+  echo "--- last ${tail_lines} lines (full log: ${log_file}) ---"
+  tail -n "$tail_lines" "$log_file"
+fi
+
+exit "$status"

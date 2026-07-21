@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# json-peek: extract only the field(s) you need from a JSON blob/file - never dump
+# a whole JSON response into the agent's context to find one value.
+#
+# Usage:
+#   json-peek <file-or-'-'> <jq-path> [<jq-path> ...]
+#
+# Examples:
+#   json-peek response.json .status
+#   json-peek response.json .data.items[0].id .meta.total
+#   curl -s https://api.example.com/x | json-peek - .result.ok
+#
+# Requires jq. If jq is not installed, prints a clear instruction instead of
+# falling back to dumping the raw file.
+
+set -u
+
+if [[ $# -lt 2 ]]; then
+  echo "usage: json-peek <file|-> <jq-path> [<jq-path> ...]" >&2
+  exit 2
+fi
+
+if ! command -v jq >/dev/null 2>&1; then
+  echo "error: jq is required (apt/brew install jq); refusing to dump raw JSON as a fallback" >&2
+  exit 3
+fi
+
+src="$1"
+shift
+
+if [[ "$src" == "-" ]]; then
+  json_data="$(cat)"
+fi
+
+for path in "$@"; do
+  if [[ "$src" == "-" ]]; then
+    val="$(printf '%s' "$json_data" | jq -r "$path // \"<null>\"" 2>/dev/null)"
+  else
+    val="$(jq -r "$path // \"<null>\"" "$src" 2>/dev/null)"
+  fi
+  if [[ -z "$val" ]]; then
+    echo "$path: <not found>"
+  else
+    echo "$path: $val"
+  fi
+done

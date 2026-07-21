@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# wait-for-log: block until a regex appears in a log file (or a running process's
+# output), then print only the matched line(s) - never the firehose.
+#
+# Usage:
+#   wait-for-log <file> <regex> [timeout_seconds]
+#   tail -f some.log | wait-for-log - <regex> [timeout_seconds]
+#
+# Exits 0 and prints the matching line as soon as the pattern appears.
+# Exits 1 and prints nothing but a timeout message if the timeout elapses first.
+#
+# Rationale: agents commonly `tail`/`cat` a growing log file repeatedly, spending
+# tokens on every re-read. This tool does the polling/watching in a subprocess and
+# only returns to the agent once the awaited condition is true.
+
+set -u
+
+file="${1:-}"
+pattern="${2:-}"
+timeout_s="${3:-300}"
+
+if [[ -z "$file" || -z "$pattern" ]]; then
+  echo "usage: wait-for-log <file|-> <regex> [timeout_seconds]" >&2
+  exit 2
+fi
+
+match_and_exit() {
+  # $1 = matched line
+  echo "MATCH: $1"
+  exit 0
+}
+
+if [[ "$file" == "-" ]]; then
+  # Read from stdin (e.g. piped from a running process).
+  start_ts=$(date +%s)
+  while IFS= read -r line; do
+    if [[ "$line" =~ $pattern ]]; then
+      match_and_exit "$line"
+    fi
+    now_ts=$(date +%s)
+    if (( now_ts - start_ts > timeout_s )); then
+      echo "TIMEOUT: pattern not seen within ${timeout_s}s" >&2
+      exit 1
+    fi
+  done
+  echo "TIMEOUT: stream ended before pattern matched" >&2
+  exit 1
+fi
+
+if command -v timeout >/dev/null 2>&1; then
+  matched_line="$(timeout "$timeout_s" tail -n0 -F "$file" 2>/dev/null | grep -m1 -E "$pattern")"
+  rc=$?
+  if [[ -n "$matched_line" ]]; then
+    match_and_exit "$matched_line"
+  fi
+  if [[ $rc -eq 124 ]]; then
+    echo "TIMEOUT: pattern not seen within ${timeout_s}s" >&2
+  else
+    echo "TIMEOUT: watcher exited before pattern matched" >&2
+  fi
+  exit 1
+else
+  echo "error: 'timeout' command not found; install coreutils" >&2
+  exit 3
+fi

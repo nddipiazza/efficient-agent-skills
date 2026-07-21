@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# diff-stat-first: show git diff --stat first; only expand named files' full diff.
+# Prevents an agent from pulling a large full diff into context when a file-level
+# summary is enough to decide what (if anything) needs closer inspection.
+#
+# Usage:
+#   diff-stat-first [git-diff-args...]                # stat only
+#   diff-stat-first --show <path> [git-diff-args...]  # full diff for one path
+
+set -u
+
+if [[ "${1:-}" == "--show" ]]; then
+  shift
+  path="${1:-}"
+  shift || true
+  if [[ -z "$path" ]]; then
+    echo "usage: diff-stat-first --show <path> [git-diff-args...]" >&2
+    exit 2
+  fi
+  git --no-pager diff "$@" -- "$path"
+else
+  git --no-pager diff --stat "$@"
+fi
