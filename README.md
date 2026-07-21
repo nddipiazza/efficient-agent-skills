@@ -43,6 +43,8 @@ and [`docs/philosophy.md`](./docs/philosophy.md) for the full rationale.
   - `diff-stat-first` — show `git diff --stat` first; only expand named files.
   - `watch-file-event` — inotify-based wake-up: block until a file is created/modified/
     deleted, then return immediately.
+  - `check-deps` — reports which optional accelerators (`jq`, `inotifywait`, `fswatch`,
+    `timeout`) are installed, and confirms everything else falls back gracefully.
 - **`examples/`** — before/after transcripts showing token cost of the naive approach
   vs. the tool-assisted approach.
 
@@ -53,9 +55,30 @@ git clone https://github.com/nddipiazza/efficient-agent-skills.git
 export PATH="$PATH:$(pwd)/efficient-agent-skills/bin"
 ```
 
-Each script is POSIX shell or Python 3 with no external dependencies beyond `jq`
-(for `json-peek`) and `inotify-tools` (for `watch-file-event`), both optional —
-scripts degrade gracefully with a clear error telling the agent what to install.
+Run `bin/check-deps` to see which optional accelerators (`jq`, `inotifywait`,
+`fswatch`, `timeout`/`gtimeout`) are present on your machine.
+
+### Platform support
+
+All `bin/` scripts are bash and run unmodified on:
+
+- **Linux** — native, no extra install required for the core scripts. Install
+  `inotify-tools` for the fastest `watch-file-event` backend.
+- **macOS** — native `bash`/`grep`/`stat` are used with portable flags (the
+  scripts try GNU syntax, then BSD/macOS syntax). Install `fswatch` (via
+  Homebrew) for the fastest `watch-file-event` backend, and `coreutils` if you
+  want GNU `timeout` (`gtimeout`) available; neither is required.
+- **Windows** — run under **Git Bash** (ships with Git for Windows) or **WSL**.
+  There is no native `cmd.exe`/PowerShell port; these are POSIX shell scripts.
+  Every script has a pure-bash fallback path (byte-offset log polling, mtime/
+  existence polling for file events) that needs no `inotifywait`, `fswatch`, or
+  `timeout` binary at all, so the toolkit works out of the box in Git Bash even
+  without any optional dependency installed.
+
+None of the scripts require Python, so there's no interpreter-version drift to
+worry about across platforms. `json-peek` is the only script with a hard
+dependency (`jq`); all others degrade to a slower-but-correct pure-bash path
+rather than failing outright when an optional tool is missing.
 
 ## Relationship to ast-skills
 

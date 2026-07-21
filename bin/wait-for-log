@@ -12,6 +12,10 @@
 # Rationale: agents commonly `tail`/`cat` a growing log file repeatedly, spending
 # tokens on every re-read. This tool does the polling/watching in a subprocess and
 # only returns to the agent once the awaited condition is true.
+#
+# Cross-platform: implemented as a pure-bash byte-offset poll (no `timeout`,
+# `gtimeout`, or GNU-only `tail -F` flags required), so it behaves identically on
+# Linux, macOS, and Windows via Git Bash or WSL.
 
 set -u
 
@@ -24,18 +28,13 @@ if [[ -z "$file" || -z "$pattern" ]]; then
   exit 2
 fi
 
-match_and_exit() {
-  # $1 = matched line
-  echo "MATCH: $1"
-  exit 0
-}
-
+# Case 1: read from stdin (e.g. piped from a running process's stdout).
 if [[ "$file" == "-" ]]; then
-  # Read from stdin (e.g. piped from a running process).
   start_ts=$(date +%s)
   while IFS= read -r line; do
     if [[ "$line" =~ $pattern ]]; then
-      match_and_exit "$line"
+      echo "MATCH: $line"
+      exit 0
     fi
     now_ts=$(date +%s)
     if (( now_ts - start_ts > timeout_s )); then
@@ -47,19 +46,30 @@ if [[ "$file" == "-" ]]; then
   exit 1
 fi
 
-if command -v timeout >/dev/null 2>&1; then
-  matched_line="$(timeout "$timeout_s" tail -n0 -F "$file" 2>/dev/null | grep -m1 -E "$pattern")"
-  rc=$?
-  if [[ -n "$matched_line" ]]; then
-    match_and_exit "$matched_line"
+# Case 2: watch a growing file by name. Poll every 0.3s for new bytes rather than
+# depending on GNU-only `tail --follow=name`/`timeout` flags, so behavior is
+# identical on Linux, macOS, and Windows (Git Bash/WSL).
+start_ts=$(date +%s)
+last_size=0
+[[ -f "$file" ]] && last_size=$(wc -c < "$file" 2>/dev/null || echo 0)
+
+while true; do
+  if [[ -f "$file" ]]; then
+    cur_size=$(wc -c < "$file" 2>/dev/null || echo 0)
+    if (( cur_size > last_size )); then
+      new_content="$(tail -c +"$((last_size + 1))" "$file" 2>/dev/null)"
+      last_size=$cur_size
+      matched_line="$(printf '%s\n' "$new_content" | grep -m1 -E "$pattern")"
+      if [[ -n "$matched_line" ]]; then
+        echo "MATCH: $matched_line"
+        exit 0
+      fi
+    fi
   fi
-  if [[ $rc -eq 124 ]]; then
+  now_ts=$(date +%s)
+  if (( now_ts - start_ts > timeout_s )); then
     echo "TIMEOUT: pattern not seen within ${timeout_s}s" >&2
-  else
-    echo "TIMEOUT: watcher exited before pattern matched" >&2
+    exit 1
   fi
-  exit 1
-else
-  echo "error: 'timeout' command not found; install coreutils" >&2
-  exit 3
-fi
+  sleep 0.3
+done

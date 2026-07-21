@@ -28,7 +28,9 @@ if [[ $# -eq 0 ]]; then
   exit 2
 fi
 
-log_file="$(mktemp -t run-quiet.XXXXXX.log)"
+# Plain template form (no `-t` flag) behaves identically on GNU and BSD/macOS
+# mktemp, unlike `-t` which has different prefix/template semantics on each.
+log_file="$(mktemp "${TMPDIR:-/tmp}/run-quiet.XXXXXX")"
 
 "$@" > "$log_file" 2>&1
 status=$?

@@ -5,8 +5,15 @@
 # Usage:
 #   watch-file-event <path> <create|modify|delete|close_write> [timeout_seconds]
 #
-# Requires inotifywait (inotify-tools package). Falls back to a coarse polling loop
-# (with a clear warning) only if inotifywait is unavailable.
+# Backend selection (best available, in order):
+#   1. inotifywait (Linux, inotify-tools package)
+#   2. fswatch     (macOS/Linux/Windows-WSL, `brew install fswatch`)
+#   3. pure-bash mtime/existence polling - always available, no dependency, works
+#      unmodified on Linux, macOS, and Windows (Git Bash/WSL).
+#
+# The polling fallback uses `stat` in a portable way: it tries GNU syntax
+# (`stat -c %Y`) then BSD/macOS syntax (`stat -f %m`) so it works on both without
+# requiring coreutils to be installed.
 
 set -u
 
@@ -18,6 +25,11 @@ if [[ -z "$path" ]]; then
   echo "usage: watch-file-event <path> <create|modify|delete|close_write> [timeout_seconds]" >&2
   exit 2
 fi
+
+portable_mtime() {
+  # $1 = path. Prints epoch mtime, or empty if the path doesn't exist.
+  stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || echo ""
+}
 
 if command -v inotifywait >/dev/null 2>&1; then
   watch_dir="$path"
@@ -35,28 +47,76 @@ if command -v inotifywait >/dev/null 2>&1; then
     echo "TIMEOUT: no '$event' event on $path within ${timeout_s}s" >&2
     exit 1
   fi
-else
-  echo "warning: inotifywait not found (install inotify-tools); falling back to polling every 2s" >&2
-  start_ts=$(date +%s)
-  before_mtime="$(stat -c %Y "$path" 2>/dev/null || echo 0)"
-  while true; do
-    sleep 2
-    now_ts=$(date +%s)
-    if (( now_ts - start_ts > timeout_s )); then
-      echo "TIMEOUT: no change on $path within ${timeout_s}s" >&2
-      exit 1
-    fi
-    if [[ ! -e "$path" ]]; then
-      if [[ "$event" == "delete" ]]; then
-        echo "EVENT: $path deleted"
+
+elif command -v fswatch >/dev/null 2>&1; then
+  # fswatch (common on macOS via Homebrew; also available on Linux/WSL) has no
+  # event-name filter as granular as inotify's, so we watch for any change and
+  # rely on the exit condition (existence for create/delete) below when needed.
+  case "$event" in
+    delete)
+      start_ts=$(date +%s)
+      while [[ -e "$path" ]]; do
+        now_ts=$(date +%s)
+        if (( now_ts - start_ts > timeout_s )); then
+          echo "TIMEOUT: $path not deleted within ${timeout_s}s" >&2
+          exit 1
+        fi
+        fswatch -1 -t --event Removed "$(dirname "$path")" >/dev/null 2>&1 || sleep 1
+      done
+      echo "EVENT: $path deleted"
+      exit 0
+      ;;
+    *)
+      result="$(fswatch -1 --latency 0.2 "$path" 2>&1 &
+        fswatch_pid=$!
+        ( sleep "$timeout_s"; kill "$fswatch_pid" 2>/dev/null ) &
+        killer_pid=$!
+        wait "$fswatch_pid" 2>/dev/null
+        kill "$killer_pid" 2>/dev/null
+      )"
+      if [[ -n "$result" ]]; then
+        echo "EVENT: $result"
         exit 0
       fi
-      continue
+      echo "TIMEOUT: no '$event' event on $path within ${timeout_s}s" >&2
+      exit 1
+      ;;
+  esac
+
+else
+  # Pure-bash polling fallback: no external watcher dependency, works everywhere.
+  start_ts=$(date +%s)
+  before_mtime="$(portable_mtime "$path")"
+  before_exists=0
+  [[ -e "$path" ]] && before_exists=1
+
+  while true; do
+    sleep 1
+    now_ts=$(date +%s)
+    if (( now_ts - start_ts > timeout_s )); then
+      echo "TIMEOUT: no '$event' event on $path within ${timeout_s}s" >&2
+      exit 1
     fi
-    after_mtime="$(stat -c %Y "$path" 2>/dev/null || echo 0)"
-    if [[ "$after_mtime" != "$before_mtime" ]]; then
-      echo "EVENT: $path changed"
+
+    now_exists=0
+    [[ -e "$path" ]] && now_exists=1
+
+    if [[ "$event" == "delete" && $before_exists -eq 1 && $now_exists -eq 0 ]]; then
+      echo "EVENT: $path deleted"
       exit 0
     fi
+    if [[ "$event" == "create" && $before_exists -eq 0 && $now_exists -eq 1 ]]; then
+      echo "EVENT: $path created"
+      exit 0
+    fi
+    if [[ $now_exists -eq 1 ]]; then
+      after_mtime="$(portable_mtime "$path")"
+      if [[ -n "$after_mtime" && "$after_mtime" != "$before_mtime" && "$event" != "delete" && "$event" != "create" ]]; then
+        echo "EVENT: $path changed"
+        exit 0
+      fi
+      before_mtime="$after_mtime"
+    fi
+    before_exists=$now_exists
   done
 fi

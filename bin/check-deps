@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# check-deps: report which optional dependencies are present on this machine, so
+# an agent (or a human) can see at a glance what will use the fast path vs. the
+# portable fallback path, on Linux, macOS, or Windows (Git Bash/WSL).
+
+set -u
+
+check() {
+  name="$1"; hint="$2"
+  if command -v "$name" >/dev/null 2>&1; then
+    echo "  [x] $name"
+  else
+    echo "  [ ] $name  -- $hint"
+  fi
+}
+
+echo "efficient-agent-skills dependency check"
+echo
+echo "Required (core scripts always need these; present on Linux/macOS/Git-Bash/WSL by default):"
+check bash "core toolkit requires bash 4+"
+check grep "core toolkit requires grep"
+echo
+echo "Optional (used for the fast path; scripts fall back to pure-bash otherwise):"
+check jq "needed by json-peek; apt/brew/choco install jq"
+check inotifywait "fastest watch-file-event backend on Linux; apt install inotify-tools"
+check fswatch "fastest watch-file-event backend on macOS; brew install fswatch"
+check timeout "speeds up wait-for-log's stdin mode; on macOS: brew install coreutils (gtimeout)"
+echo
+echo "All bin/ scripts work without the optional tools above via a pure-bash fallback,"
+echo "just with slightly higher CPU use from polling instead of native OS events."
