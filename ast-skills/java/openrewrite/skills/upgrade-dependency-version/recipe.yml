@@ -1,0 +1,11 @@
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: dev.nddipiazza.astskills.skills.UpgradeDependencyVersion
+displayName: "Upgrade a Maven/Gradle dependency version"
+description: >-
+  Bump a dependency's version in every `pom.xml`/`build.gradle` in a multi-module repo, respecting version ranges and dependency management/BOM sections.
+recipeList:
+  - org.openrewrite.maven.UpgradeDependencyVersion:
+      groupId: com.fasterxml.jackson.core
+      artifactId: jackson-databind
+      newVersion: 2.18.x

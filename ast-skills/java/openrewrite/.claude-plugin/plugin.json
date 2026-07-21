@@ -1,0 +1,13 @@
+{
+  "name": "ast-skills-java-openrewrite",
+  "version": "1.0.0",
+  "description": "AST-based skills for Java built on OpenRewrite - find/rename/refactor Java, Maven, and Gradle projects without an LLM reading source.",
+  "author": {
+    "name": "nddipiazza"
+  },
+  "homepage": "https://github.com/nddipiazza/ast-skills/tree/master/java/openrewrite",
+  "repository": "https://github.com/nddipiazza/ast-skills",
+  "license": "MIT",
+  "keywords": ["ast", "java", "openrewrite", "maven", "gradle", "refactoring", "code-search"],
+  "skills": "./skills"
+}

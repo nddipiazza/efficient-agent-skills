@@ -1,0 +1,31 @@
+title: ast-skills
+description: >-
+  AST-powered skills for AI coding agents — deterministic, LLM-token-free
+  alternatives to grepping-and-reading source code.
+baseurl: "/ast-skills"
+url: "https://nddipiazza.github.io"
+
+remote_theme: just-the-docs/just-the-docs
+
+# just-the-docs settings
+search_enabled: true
+heading_anchors: true
+back_to_top: true
+back_to_top_text: "Back to top"
+
+nav_sort: case_insensitive
+
+aux_links:
+  "ast-skills on GitHub":
+    - "https://github.com/nddipiazza/ast-skills"
+
+footer_content: "Copyright &copy; 2025 nddipiazza. Distributed under the MIT license."
+
+plugins:
+  - jekyll-remote-theme
+  - jekyll-seo-tag
+
+exclude:
+  - Gemfile
+  - Gemfile.lock
+  - vendor

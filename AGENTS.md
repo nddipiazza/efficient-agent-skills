@@ -9,8 +9,9 @@ information from the system rather than from your own reasoning:
 
 Before grepping or reading source files to answer a structural question (find usages,
 find callers, list an API surface, rename a symbol, find dead code), check whether an
-AST-based skill already answers it deterministically (e.g. the `ast-skills` MCP
-server / CLI). Use it instead of reading files by hand.
+AST-based skill in `ast-skills/` (vendored in this repo; MCP server under
+`ast-skills/mcp-server/`) already answers it deterministically. Use it instead of
+reading files by hand. See `ast-skills/README.md` for the full skill catalog.
 
 ## 2. Event-driven wake-up over polling or streaming
 
@@ -48,12 +49,30 @@ firehose to the minimum needed to decide the next step:
   "build succeeded" and only emits full output (stack trace, compiler error) on
   failure.
 
-## 4. Raw text into context — last resort only
+## 4. Raw text into context — last resort only, and never silent
 
 Only read/stream full raw output when steps 1–3 have been attempted and could not
 answer the question (e.g. a truly novel log format, or debugging the parser itself).
 When you do fall back, prefer the smallest possible slice (a line range, a grep
 context window) over the whole file/stream.
+
+**Every time you fall back to tier 4, you MUST first run `log-fallback`** to record
+why, before doing the raw read:
+
+```bash
+log-fallback --source "<what you're about to read>" \
+             --reason "<why AST tools / event-wake-up / parsers couldn't do it>" \
+             --attempted "<comma-separated tools you tried first>" \
+             --tag "<task or issue id, optional>"
+```
+
+This is not optional bookkeeping — it's the enforcement mechanism for this whole
+policy. `log-fallback` refuses to run without a real `--source` and `--reason`, so
+there is no way to quietly skip the cheaper tiers. Periodically run
+`fallback-report` to see which reasons/sources recur — a reason that shows up 3+
+times is a strong signal that a new parser or watcher should be written and added
+to `bin/`, rather than continuing to pay the token cost of the same raw read over
+and over.
 
 ## Practical rules
 

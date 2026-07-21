@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# log-fallback: mandatory accountability hook. Call this BEFORE resorting to tier 4
+# (reading raw text/logs/JSON straight into the LLM's context) so there is an
+# auditable record of every time the policy's cheaper tiers (AST tools,
+# event-driven wake-up, deterministic parsers) were tried and didn't suffice.
+#
+# Usage:
+#   log-fallback --source <what-you-read> --reason <why-no-parser-worked> \
+#                [--attempted "tool1,tool2"] [--tag "task-or-issue-id"]
+#
+# Examples:
+#   log-fallback --source "build.log" \
+#                --reason "novel log format run-quiet's tail didn't help interpret" \
+#                --attempted "run-quiet,grep"
+#
+#   log-fallback --source "vendor-api-response.json" \
+#                --reason "schema undocumented, needed to eyeball structure once" \
+#                --attempted "json-peek"
+#
+# Appends one JSON line to the registry (default: ./.agent/fallback-registry.jsonl,
+# override with AGENT_FALLBACK_LOG). Refuses to log without a non-empty --reason,
+# by design: there is no silent/optional path through this script.
+#
+# Pair with `fallback-report` to periodically review the registry and see which
+# recurring reasons justify writing a new parser/watcher instead of continuing to
+# pay the token cost of raw reads.
+
+set -u
+
+registry="${AGENT_FALLBACK_LOG:-./.agent/fallback-registry.jsonl}"
+source_val=""
+reason=""
+attempted=""
+tag=""
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --source) source_val="$2"; shift 2 ;;
+    --reason) reason="$2"; shift 2 ;;
+    --attempted) attempted="$2"; shift 2 ;;
+    --tag) tag="$2"; shift 2 ;;
+    *)
+      echo "unknown argument: $1" >&2
+      echo "usage: log-fallback --source <what> --reason <why> [--attempted \"a,b\"] [--tag <id>]" >&2
+      exit 2
+      ;;
+  esac
+done
+
+if [[ -z "$source_val" || -z "$reason" ]]; then
+  echo "error: --source and --reason are both required." >&2
+  echo "This tool exists so raw-text reads are never silent. Explain what you read" >&2
+  echo "and why AST tools / event watchers / deterministic parsers couldn't do it." >&2
+  echo "usage: log-fallback --source <what> --reason <why> [--attempted \"a,b\"] [--tag <id>]" >&2
+  exit 2
+fi
+
+mkdir -p "$(dirname "$registry")"
+
+timestamp="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+# Build the JSON line. Prefer jq for correct escaping; fall back to a minimal
+# hand-rolled escaper (no external dependency) if jq isn't installed.
+if command -v jq >/dev/null 2>&1; then
+  jq -nc \
+    --arg ts "$timestamp" \
+    --arg source "$source_val" \
+    --arg reason "$reason" \
+    --arg attempted "$attempted" \
+    --arg tag "$tag" \
+    --arg cwd "$PWD" \
+    '{timestamp:$ts, cwd:$cwd, source:$source, reason:$reason, attempted:$attempted, tag:$tag}' \
+    >> "$registry"
+else
+  esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+  printf '{"timestamp":"%s","cwd":"%s","source":"%s","reason":"%s","attempted":"%s","tag":"%s"}\n' \
+    "$timestamp" "$(esc "$PWD")" "$(esc "$source_val")" "$(esc "$reason")" \
+    "$(esc "$attempted")" "$(esc "$tag")" >> "$registry"
+fi
+
+echo "logged fallback: $registry"

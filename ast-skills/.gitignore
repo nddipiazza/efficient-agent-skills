@@ -1,0 +1,23 @@
+target/
+*.class
+.idea/
+*.iml
+.vscode/
+.DS_Store
+*.log
+
+# JavaScript
+node_modules/
+
+# Go
+golang/goast/goast
+
+# Python
+__pycache__/
+*.egg-info/
+*.pyc
+.pytest_cache/
+
+# testing harness
+testing/node_modules/
+testing/fixtures/java/sample-project/target/

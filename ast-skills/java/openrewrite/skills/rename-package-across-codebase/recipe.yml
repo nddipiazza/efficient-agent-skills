@@ -1,0 +1,10 @@
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: dev.nddipiazza.astskills.skills.RenamePackageAcrossCodebase
+displayName: "Rename / move an entire package"
+description: >-
+  Rename a package (e.g. moving `com.acme.legacy` to `com.acme.billing.legacy`) and update every class inside it plus every external reference to those classes.
+recipeList:
+  - org.openrewrite.java.ChangePackage:
+      oldPackageName: com.acme.legacy
+      newPackageName: com.acme.billing.legacy

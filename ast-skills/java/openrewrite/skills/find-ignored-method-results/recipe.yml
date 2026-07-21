@@ -1,0 +1,10 @@
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: dev.nddipiazza.astskills.skills.FindIgnoredMethodResults
+displayName: "Find ignored return values (result-of-call-ignored)"
+description: >-
+  Find call sites where the return value of a method is computed but never used as a statement's result — e.g. an immutable builder's `withX(...)` call whose result is dropped, or a `Future`/`CompletableFuture` whose completion is never checked.
+recipeList:
+  - org.openrewrite.java.search.ResultOfMethodCallIgnored:
+      methodPattern: "java.util.concurrent.Future get()"
+      matchOverrides: true

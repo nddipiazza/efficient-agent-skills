@@ -1,0 +1,11 @@
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: dev.nddipiazza.astskills.skills.FindFieldsByName
+displayName: "Find every use of a specific field"
+description: >-
+  Given a type and a field name (e.g. `com.acme.Config#DEFAULT_TIMEOUT`), find every read/write of that exact field across the codebase, including field access, plain identifier use, and method references.
+recipeList:
+  - org.openrewrite.java.search.FindFields:
+      fullyQualifiedTypeName: com.acme.Config
+      fieldName: DEFAULT_TIMEOUT
+      matchInherited: false

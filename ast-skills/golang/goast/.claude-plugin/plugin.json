@@ -1,0 +1,13 @@
+{
+  "name": "ast-skills-golang-goast",
+  "version": "1.0.0",
+  "description": "AST-based skills for Go built on go/ast, go/parser, go/format, and golang.org/x/tools/go/ast/astutil - find/rename/refactor Go source without an LLM reading it.",
+  "author": {
+    "name": "nddipiazza"
+  },
+  "homepage": "https://github.com/nddipiazza/ast-skills/tree/master/golang/goast",
+  "repository": "https://github.com/nddipiazza/ast-skills",
+  "license": "MIT",
+  "keywords": ["ast", "go", "golang", "go-ast", "refactoring", "code-search"],
+  "skills": "./skills"
+}

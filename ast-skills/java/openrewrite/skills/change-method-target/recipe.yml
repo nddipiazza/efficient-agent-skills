@@ -1,0 +1,11 @@
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: dev.nddipiazza.astskills.skills.ChangeMethodTarget
+displayName: "Retarget a method call to a different (often static) type"
+description: >-
+  Redirect calls from an instance/utility method to a different type's static (or instance) method with the same effective behavior — the mechanical part of migrating e.g. `ImmutableSet.of(...)` (Guava) call sites to `Set.of(...)` (JDK).
+recipeList:
+  - org.openrewrite.java.ChangeMethodTargetToStatic:
+      methodPattern: "com.google.common.collect.ImmutableSet of(..)"
+      fullyQualifiedTargetTypeName: java.util.Set
+      returnType: java.util.Set

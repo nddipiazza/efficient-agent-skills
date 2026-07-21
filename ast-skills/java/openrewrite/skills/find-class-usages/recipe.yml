@@ -1,0 +1,10 @@
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: dev.nddipiazza.astskills.skills.FindClassUsages
+displayName: "Find every usage of a class/type"
+description: >-
+  Given a fully-qualified type name (e.g. `com.acme.billing.Invoice`), find every file and line where that type is referenced (imports, field types, method params/returns, generics, casts, instanceof), across an entire codebase.
+recipeList:
+  - org.openrewrite.java.search.FindTypes:
+      fullyQualifiedTypeName: com.acme.billing.Invoice
+      checkAssignability: false

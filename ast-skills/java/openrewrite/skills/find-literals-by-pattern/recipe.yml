@@ -1,0 +1,9 @@
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: dev.nddipiazza.astskills.skills.FindLiteralsByPattern
+displayName: "Find string/numeric literals matching a pattern"
+description: >-
+  Find every occurrence of a literal value (e.g. a hardcoded URL, magic number, or credential-shaped string) across the codebase, distinct from identifiers or comments that merely contain the same text.
+recipeList:
+  - org.openrewrite.java.search.FindLiterals:
+      pattern: "https://.*\\.internal\\.acme\\.com.*"

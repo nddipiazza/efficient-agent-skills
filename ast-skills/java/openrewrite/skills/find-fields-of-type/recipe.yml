@@ -1,0 +1,9 @@
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: dev.nddipiazza.astskills.skills.FindFieldsOfType
+displayName: "Find all fields of a given type"
+description: >-
+  Find every field declaration across the codebase whose declared (or generic parameter) type matches a given class — e.g. "every field of type `ObjectMapper`" to audit configuration consistency.
+recipeList:
+  - org.openrewrite.java.search.FindFieldsOfType:
+      fullyQualifiedTypeName: com.fasterxml.jackson.databind.ObjectMapper

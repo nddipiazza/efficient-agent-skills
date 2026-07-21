@@ -1,0 +1,10 @@
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: dev.nddipiazza.astskills.skills.FindCommentsByPattern
+displayName: "Find TODO/FIXME (or any) comments with structural context"
+description: >-
+  Find every `TODO`/`FIXME`/custom-tag comment in the codebase, together with the declaration it's attached to (which class/method it sits inside), not just the raw line of text.
+recipeList:
+  - org.openrewrite.java.search.FindComments:
+      patterns:
+        - "TODO|FIXME"

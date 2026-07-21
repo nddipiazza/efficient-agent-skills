@@ -1,0 +1,11 @@
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: dev.nddipiazza.astskills.skills.ManageAnnotationAttributes
+displayName: "Add, update, or remove annotation attributes across the codebase"
+description: >-
+  Bulk-edit annotation usages: set/override an attribute value (e.g. bump a `@Timeout(30)` to `@Timeout(60)` everywhere).
+recipeList:
+  - org.openrewrite.java.AddOrUpdateAnnotationAttribute:
+      annotationType: com.acme.Timeout
+      attributeName: value
+      attributeValue: "60"

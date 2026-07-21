@@ -1,0 +1,9 @@
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: dev.nddipiazza.astskills.skills.FindAnnotatedDeclarations
+displayName: "Find all classes/methods/fields carrying an annotation"
+description: >-
+  Given an annotation (e.g. `@Deprecated`, `@Transactional`, a custom `@FeatureFlag`), find every class, method, and field it's applied to, across the codebase.
+recipeList:
+  - org.openrewrite.java.search.FindAnnotations:
+      annotationPattern: "@org.springframework.transaction.annotation.Transactional"

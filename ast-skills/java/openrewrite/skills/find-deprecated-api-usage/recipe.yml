@@ -1,0 +1,11 @@
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: dev.nddipiazza.astskills.skills.FindDeprecatedApiUsage
+displayName: "Find usage of deprecated APIs"
+description: >-
+  Before a library upgrade, find every call site in the codebase that uses a class, method, or field marked `@Deprecated` (including ones deprecated in a dependency, not just local code).
+recipeList:
+  - org.openrewrite.java.search.FindDeprecatedMethods:
+      ignoreMethodsWithNoImplementation: false
+  - org.openrewrite.java.search.FindDeprecatedClasses
+  - org.openrewrite.java.search.FindDeprecatedFields

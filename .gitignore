@@ -1,2 +1,16 @@
 *.log
 .DS_Store
+
+# --- from vendored ast-skills/ ---
+ast-skills/**/target/
+ast-skills/**/*.class
+ast-skills/**/.idea/
+ast-skills/**/*.iml
+ast-skills/**/.vscode/
+ast-skills/**/node_modules/
+ast-skills/golang/goast/goast
+ast-skills/**/__pycache__/
+ast-skills/**/*.egg-info/
+ast-skills/**/*.pyc
+ast-skills/**/.pytest_cache/
+ast-skills/testing/fixtures/java/sample-project/target/

@@ -1,0 +1,9 @@
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: dev.nddipiazza.astskills.skills.FindSymbolReferences
+displayName: "Find all references to any symbol (generic 'go to references')"
+description: >-
+  The general version of "find every place X is used" for an arbitrary symbol (type, method, field, or variable) — the AST equivalent of an IDE's "Find Usages".
+recipeList:
+  - org.openrewrite.java.search.FindSymbols:
+      symbolPattern: "com.acme.billing.Invoice#total"

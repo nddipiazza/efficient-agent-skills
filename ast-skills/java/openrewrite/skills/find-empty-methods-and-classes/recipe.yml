@@ -1,0 +1,9 @@
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: dev.nddipiazza.astskills.skills.FindEmptyMethodsAndClasses
+displayName: "Find empty method bodies and empty classes (likely-scaffolding code)"
+description: >-
+  Find methods with empty bodies (excluding legitimate single no-arg public constructors) and classes with no members, no supertype, and no annotations — common leftovers from scaffolding or incomplete refactors.
+recipeList:
+  - org.openrewrite.java.search.FindEmptyMethods
+  - org.openrewrite.java.search.FindEmptyClasses

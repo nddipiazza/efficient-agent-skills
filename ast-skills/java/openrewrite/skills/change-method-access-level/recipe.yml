@@ -1,0 +1,10 @@
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: dev.nddipiazza.astskills.skills.ChangeMethodAccessLevel
+displayName: "Change a method/field's access modifier codebase-wide"
+description: >-
+  Tighten or loosen a method or field's visibility (e.g. `public` -> `protected`) and verify no code outside the new allowed scope calls it, wherever the change would break compilation.
+recipeList:
+  - org.openrewrite.java.ChangeMethodAccessLevel:
+      methodPattern: "com.acme.billing.Invoice calculateLateFee(..)"
+      newAccessLevel: protected

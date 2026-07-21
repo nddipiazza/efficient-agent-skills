@@ -1,0 +1,44 @@
+{
+  "name": "ast-skills",
+  "owner": {
+    "name": "nddipiazza"
+  },
+  "metadata": {
+    "description": "AST-parser-based skills that perform code-intelligence tasks (find usages, rename, find dead code, list API surface, etc.) deterministically, without an LLM reading and reasoning over raw source text.",
+    "version": "1.0.0"
+  },
+  "plugins": [
+    {
+      "name": "ast-skills-java-openrewrite",
+      "source": "./java/openrewrite",
+      "description": "AST-based skills for Java built on OpenRewrite - find/rename/refactor Java, Maven, and Gradle projects without an LLM reading source.",
+      "version": "1.0.0",
+      "keywords": ["ast", "java", "openrewrite", "maven", "gradle", "refactoring", "code-search"],
+      "license": "MIT"
+    },
+    {
+      "name": "ast-skills-javascript-jscodeshift",
+      "source": "./javascript/jscodeshift",
+      "description": "AST-based skills for JavaScript/TypeScript built on jscodeshift - find/rename/refactor JS/TS source without an LLM reading it.",
+      "version": "1.0.0",
+      "keywords": ["ast", "javascript", "typescript", "jscodeshift", "codemod", "refactoring", "code-search"],
+      "license": "MIT"
+    },
+    {
+      "name": "ast-skills-python-libcst",
+      "source": "./python/libcst",
+      "description": "AST-based skills for Python built on LibCST - find/rename/refactor Python source, with lossless formatting preservation, without an LLM reading it.",
+      "version": "1.0.0",
+      "keywords": ["ast", "python", "libcst", "codemod", "refactoring", "code-search"],
+      "license": "MIT"
+    },
+    {
+      "name": "ast-skills-golang-goast",
+      "source": "./golang/goast",
+      "description": "AST-based skills for Go built on go/ast, go/parser, go/format, and golang.org/x/tools/go/ast/astutil - find/rename/refactor Go source without an LLM reading it.",
+      "version": "1.0.0",
+      "keywords": ["ast", "go", "golang", "go-ast", "refactoring", "code-search"],
+      "license": "MIT"
+    }
+  ]
+}

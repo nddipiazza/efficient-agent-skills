@@ -1,0 +1,10 @@
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: dev.nddipiazza.astskills.skills.RenameMethodAcrossCodebase
+displayName: "Rename a method across the codebase"
+description: >-
+  Rename a method and update every call site, override, and method reference (`Type::oldName`).
+recipeList:
+  - org.openrewrite.java.ChangeMethodName:
+      methodPattern: "com.acme.billing.Invoice sendReminder(..)"
+      newMethodName: sendPaymentReminder

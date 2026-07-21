@@ -1,0 +1,11 @@
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: dev.nddipiazza.astskills.skills.UpgradeMavenParentVersion
+displayName: "Upgrade a Maven parent POM version"
+description: >-
+  Bump the `<parent>` version (e.g. `spring-boot-starter-parent`) across every module that inherits from it, honoring semver selectors and optionally only touching parents external to the current repository.
+recipeList:
+  - org.openrewrite.maven.UpgradeParentVersion:
+      groupId: org.springframework.boot
+      artifactId: spring-boot-starter-parent
+      newVersion: 3.4.x

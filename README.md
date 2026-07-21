@@ -1,23 +1,29 @@
 # efficient-agent-skills
 
-An agent policy + toolkit for **token-frugal** coding agents.
+An agent policy + toolkit for **token-frugal** coding agents — now a single,
+self-contained repo. It includes:
 
-Companion project to [ast-skills](https://github.com/nddipiazza/ast-skills), which cuts
-token use for *code* questions by running deterministic AST queries instead of having
-the LLM read/grep whole files. This repo generalizes the same idea to everything else
-an agent burns tokens on: logs, process output, JSON payloads, and long-running
-processes.
+- **`ast-skills/`** — a vendored copy of [ast-skills](https://github.com/nddipiazza/ast-skills):
+  AST-based skills (Java/OpenRewrite, JavaScript/jscodeshift, Python/LibCST, Go/goast) that
+  answer structural code questions ("who calls this method", "find every usage") with a real
+  parser instead of an LLM grepping and reading source.
+- **`bin/`** — log/JSON/process/event tooling that generalizes the same idea to everything
+  else an agent burns tokens on: logs, process output, JSON payloads, diffs, and waiting on
+  long-running processes.
+
+They're kept in one repo rather than split across two so an agent only needs to point at a
+single checkout to get both halves of the policy.
 
 ## The core idea
 
 Every token an LLM reads costs money and attention. Most of what agents "read" today —
-build logs, server stdout, JSON API responses, `git diff` output — is mechanically
-parseable. An agent should only pay the token cost for the small, decision-relevant
-result, never for the raw stream.
+source code structure, build logs, server stdout, JSON API responses, `git diff` output —
+is mechanically parseable. An agent should only pay the token cost for the small,
+decision-relevant result, never for the raw stream.
 
 **Preference order for how an agent should get information** (highest to lowest):
 
-1. **AST / structural tools** — `ast-skills` or equivalent. Ask "who calls this method"
+1. **AST / structural tools** — `ast-skills/` (vendored here). Ask "who calls this method"
    with a parser, not a grep-and-read.
 2. **Event-driven wake-up** — block on a file watcher, webhook, socket, or process exit
    code and only wake the agent when *the thing happened*. Never poll-and-stream.
@@ -25,7 +31,7 @@ result, never for the raw stream.
    diff summarizers — tools that consume the firehose and emit a few lines: a
    pass/fail, a count, a matched line, a JSON pointer's value.
 4. **Raw text into the context window** — last resort, only when 1–3 have been tried
-   and failed to answer the question.
+   and failed to answer the question, and only after logging why via `bin/log-fallback`.
 
 See [`AGENTS.md`](./AGENTS.md) for the machine-readable policy an agent should load,
 and [`docs/philosophy.md`](./docs/philosophy.md) for the full rationale.
@@ -35,16 +41,24 @@ and [`docs/philosophy.md`](./docs/philosophy.md) for the full rationale.
 - **[`AGENTS.md`](./AGENTS.md)** — drop-in instructions file for Claude/Copilot/other
   coding agents. Defines the tool-preference order and hard rules about when raw
   streaming output is allowed.
-- **`bin/`** — small, dependency-light scripts implementing rule #2 and #3 above:
+- **`ast-skills/`** — vendored copy of the `ast-skills` project (tier 1). See
+  [`ast-skills/README.md`](./ast-skills/README.md) for its own structure (skills are
+  organized per-language under `<language>/<toolchain>/skills/<slug>/SKILL.md`) and
+  [Keeping ast-skills in sync](#keeping-ast-skills-in-sync) below for how updates flow in.
+- **`bin/`** — small, dependency-light scripts implementing tiers 2–4 above:
   - `run-quiet` — run a command; print only exit status + a short tail on failure.
   - `wait-for-log` — block until a regex matches in a log/process stream, print only
     the matching line(s), never the firehose.
   - `json-peek` — extract one or more fields from a JSON blob/file without dumping it.
   - `diff-stat-first` — show `git diff --stat` first; only expand named files.
-  - `watch-file-event` — inotify-based wake-up: block until a file is created/modified/
-    deleted, then return immediately.
+  - `watch-file-event` — inotify/fswatch-based wake-up: block until a file is
+    created/modified/deleted, then return immediately.
   - `check-deps` — reports which optional accelerators (`jq`, `inotifywait`, `fswatch`,
     `timeout`) are installed, and confirms everything else falls back gracefully.
+  - `log-fallback` — mandatory accountability hook: records *why* a tier-4 raw read was
+    necessary, so the fallback path is never silent.
+  - `fallback-report` — deterministic summary of the fallback registry (top reasons/
+    sources), used to spot patterns worth turning into a new parser or skill.
 - **`examples/`** — before/after transcripts showing token cost of the naive approach
   vs. the tool-assisted approach.
 
@@ -56,7 +70,10 @@ export PATH="$PATH:$(pwd)/efficient-agent-skills/bin"
 ```
 
 Run `bin/check-deps` to see which optional accelerators (`jq`, `inotifywait`,
-`fswatch`, `timeout`/`gtimeout`) are present on your machine.
+`fswatch`, `timeout`/`gtimeout`) are present on your machine. See
+[`ast-skills/README.md`](./ast-skills/README.md) for that toolchain's own setup
+(per-language dependencies for OpenRewrite/jscodeshift/LibCST/goast, and the MCP
+server under `ast-skills/mcp-server/`).
 
 ### Platform support
 
@@ -82,7 +99,25 @@ rather than failing outright when an optional tool is missing.
 
 ## Relationship to ast-skills
 
-`ast-skills` (https://github.com/nddipiazza/ast-skills) is the code-structure half of
-this philosophy — treat this repo as the "everything else" half: logs, processes,
-JSON, and diffs. An agent configured with both should almost never need to read a raw
-file end-to-end to answer an operational question.
+`ast-skills/` in this repo is a **vendored copy** of
+[nddipiazza/ast-skills](https://github.com/nddipiazza/ast-skills) — the code-structure
+half of this policy (tier 1). It was folded directly into this repo instead of kept as
+a separate dependency so a single checkout gives an agent both halves: structural code
+queries (`ast-skills/`) and everything else — logs, processes, JSON, diffs (`bin/`) —
+without needing to configure two separate tool sources.
+
+### Keeping ast-skills in sync
+
+`ast-skills/` is a plain vendored directory (not a git submodule), so it can be edited
+in place here if a fix is needed for this project specifically. To pull in upstream
+changes from the standalone `ast-skills` repo:
+
+```bash
+git clone --depth 1 https://github.com/nddipiazza/ast-skills.git /tmp/ast-skills-upstream
+rsync -a --delete --exclude='.git' /tmp/ast-skills-upstream/ ./ast-skills/
+git add ast-skills/
+git commit -m "Sync ast-skills vendor copy from upstream"
+```
+
+Conversely, if a fix made here should also land upstream, port it back to the
+`ast-skills` repo directly and re-sync.

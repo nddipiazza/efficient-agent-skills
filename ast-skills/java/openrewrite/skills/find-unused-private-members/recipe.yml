@@ -1,0 +1,10 @@
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: dev.nddipiazza.astskills.skills.FindUnusedPrivateMembers
+displayName: "Find unused private fields, methods, and local variables"
+description: >-
+  Identify private methods/fields/local variables that are declared but never referenced anywhere reachable, i.e. dead code candidates.
+recipeList:
+  - org.openrewrite.staticanalysis.RemoveUnusedPrivateMethods
+  - org.openrewrite.staticanalysis.RemoveUnusedPrivateFields
+  - org.openrewrite.staticanalysis.RemoveUnusedLocalVariables

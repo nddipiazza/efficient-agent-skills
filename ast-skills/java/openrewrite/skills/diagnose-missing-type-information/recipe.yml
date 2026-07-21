@@ -1,0 +1,9 @@
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: dev.nddipiazza.astskills.skills.DiagnoseMissingTypeInformation
+displayName: "Diagnose missing/broken type attribution (sanity-check other skills)"
+description: >-
+  Before trusting the results of any of the other type-attribution-dependent skills in this catalog, check whether the LST for a module actually has complete type information — incomplete classpaths or parse failures silently degrade every other search/refactor skill's accuracy.
+recipeList:
+  - org.openrewrite.java.search.FindMissingTypes:
+      checkDocumentation: false

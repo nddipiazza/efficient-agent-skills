@@ -1,0 +1,9 @@
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: dev.nddipiazza.astskills.skills.FindInterfaceImplementations
+displayName: "Find all implementations of an interface / abstract method"
+description: >-
+  Given an interface (e.g. `com.acme.PaymentGateway`), find every class that implements it, and every override of a given abstract/interface method.
+recipeList:
+  - org.openrewrite.java.search.FindImplementations:
+      fullyQualifiedTypeName: com.acme.PaymentGateway

@@ -1,0 +1,10 @@
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: dev.nddipiazza.astskills.skills.FindMethodCallers
+displayName: "Find every caller of a method"
+description: >-
+  Given a method signature (e.g. `com.acme.billing.Invoice sendReminder(..)`), find every call site across the codebase.
+recipeList:
+  - org.openrewrite.java.search.FindMethods:
+      methodPattern: "com.acme.billing.Invoice sendReminder(..)"
+      matchOverrides: true

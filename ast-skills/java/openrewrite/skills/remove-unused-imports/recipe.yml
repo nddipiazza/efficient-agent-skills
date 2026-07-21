@@ -1,0 +1,8 @@
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: dev.nddipiazza.astskills.skills.RemoveUnusedImports
+displayName: "Find & remove unused imports"
+description: >-
+  Detect import statements that are no longer referenced anywhere in the file (common after refactors) and remove them.
+recipeList:
+  - org.openrewrite.java.RemoveUnusedImports

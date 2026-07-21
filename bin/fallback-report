@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# fallback-report: summarize the fallback registry deterministically, so reviewing
+# "how often and why did the agent fall back to raw reads" never itself becomes a
+# token-gobbling exercise of dumping the whole registry into context.
+#
+# Usage:
+#   fallback-report [registry-file]
+#
+# Prints:
+#   - total fallback count
+#   - top reasons by frequency (candidates for "write a parser for this")
+#   - top sources by frequency (candidates for "this file/stream needs a watcher")
+#
+# Requires jq. Default registry: ./.agent/fallback-registry.jsonl (or
+# AGENT_FALLBACK_LOG).
+
+set -u
+
+registry="${1:-${AGENT_FALLBACK_LOG:-./.agent/fallback-registry.jsonl}}"
+
+if [[ ! -f "$registry" ]]; then
+  echo "No fallback registry found at $registry (no raw-read fallbacks logged yet)."
+  exit 0
+fi
+
+if ! command -v jq >/dev/null 2>&1; then
+  echo "error: jq is required to summarize the registry (refusing to dump raw JSONL)" >&2
+  exit 3
+fi
+
+total="$(wc -l < "$registry" | tr -d ' ')"
+echo "fallback-report: $registry"
+echo "total fallbacks logged: $total"
+echo
+
+echo "top reasons (recurring reasons are candidates for a new parser/watcher):"
+jq -r '.reason' "$registry" | sort | uniq -c | sort -rn | head -10 | \
+  awk '{count=$1; $1=""; printf "  %4d  %s\n", count, substr($0,2)}'
+echo
+
+echo "top sources (recurring sources are candidates for a dedicated tool):"
+jq -r '.source' "$registry" | sort | uniq -c | sort -rn | head -10 | \
+  awk '{count=$1; $1=""; printf "  %4d  %s\n", count, substr($0,2)}'
+echo
+
+recurring="$(jq -r '.reason' "$registry" | sort | uniq -c | sort -rn | awk '$1 >= 3 {print}' | wc -l | tr -d ' ')"
+if [[ "$recurring" -gt 0 ]]; then
+  echo "⚠ $recurring reason(s) have recurred 3+ times — strongly consider writing a"
+  echo "  dedicated parser/watcher for these instead of continuing to fall back."
+fi

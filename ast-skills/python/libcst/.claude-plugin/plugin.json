@@ -1,0 +1,13 @@
+{
+  "name": "ast-skills-python-libcst",
+  "version": "1.0.0",
+  "description": "AST-based skills for Python built on LibCST - find/rename/refactor Python source, with lossless formatting preservation, without an LLM reading it.",
+  "author": {
+    "name": "nddipiazza"
+  },
+  "homepage": "https://github.com/nddipiazza/ast-skills/tree/master/python/libcst",
+  "repository": "https://github.com/nddipiazza/ast-skills",
+  "license": "MIT",
+  "keywords": ["ast", "python", "libcst", "codemod", "refactoring", "code-search"],
+  "skills": "./skills"
+}

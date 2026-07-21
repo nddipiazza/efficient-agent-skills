@@ -1,0 +1,13 @@
+{
+  "name": "ast-skills-javascript-jscodeshift",
+  "version": "1.0.0",
+  "description": "AST-based skills for JavaScript/TypeScript built on jscodeshift - find/rename/refactor JS/TS source without an LLM reading it.",
+  "author": {
+    "name": "nddipiazza"
+  },
+  "homepage": "https://github.com/nddipiazza/ast-skills/tree/master/javascript/jscodeshift",
+  "repository": "https://github.com/nddipiazza/ast-skills",
+  "license": "MIT",
+  "keywords": ["ast", "javascript", "typescript", "jscodeshift", "codemod", "refactoring", "code-search"],
+  "skills": "./skills"
+}

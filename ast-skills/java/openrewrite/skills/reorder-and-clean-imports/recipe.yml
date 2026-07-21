@@ -1,0 +1,9 @@
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: dev.nddipiazza.astskills.skills.ReorderAndCleanImports
+displayName: "Reorder imports to a consistent style (and optionally drop unused ones)"
+description: >-
+  Normalize import ordering/grouping across a codebase to a single consistent style (e.g. IntelliJ default, or a custom layout), optionally in the same pass as removing unused imports.
+recipeList:
+  - org.openrewrite.java.OrderImports:
+      removeUnused: true

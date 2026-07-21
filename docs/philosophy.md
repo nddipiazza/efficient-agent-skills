@@ -56,7 +56,9 @@ deterministic first:
 
 ## Relationship to ast-skills
 
-[`ast-skills`](https://github.com/nddipiazza/ast-skills) is tier 1 of this policy,
-applied specifically to source code structure via real AST parsers (OpenRewrite for
-Java, jscodeshift for JS, libcst for Python, goast for Go). `efficient-agent-skills`
-extends the same discipline to everything else an agent's tool loop touches.
+[`ast-skills/`](../ast-skills) (vendored in this repo from
+https://github.com/nddipiazza/ast-skills) is tier 1 of this policy, applied
+specifically to source code structure via real AST parsers (OpenRewrite for
+Java, jscodeshift for JS, libcst for Python, goast for Go). The rest of
+`efficient-agent-skills` (`bin/`) extends the same discipline to everything else
+an agent's tool loop touches: logs, processes, JSON, and diffs.

@@ -1,0 +1,10 @@
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: dev.nddipiazza.astskills.skills.AuditDistinctMethodUsage
+displayName: "Sample every distinct way a method is called (API usage audit)"
+description: >-
+  Before deprecating or changing an API, get one representative call-site sample for every distinct overload/usage pattern of a method across the whole codebase, instead of reading through potentially hundreds of near-identical call sites.
+recipeList:
+  - org.openrewrite.java.search.FindDistinctMethods:
+      methodPattern: "com.acme.billing.Invoice sendReminder(..)"
+      matchOverrides: true

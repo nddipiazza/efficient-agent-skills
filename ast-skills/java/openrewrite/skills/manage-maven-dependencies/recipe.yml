@@ -1,0 +1,12 @@
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: dev.nddipiazza.astskills.skills.ManageMavenDependencies
+displayName: "Add, remove, retarget, or exclude a Maven dependency"
+description: >-
+  Add a dependency only where a given type is actually used (with the correct scope inferred from main vs. test source sets).
+recipeList:
+  - org.openrewrite.maven.AddDependency:
+      groupId: com.google.guava
+      artifactId: guava
+      version: 33.X
+      onlyIfUsing: com.google.common.collect.*

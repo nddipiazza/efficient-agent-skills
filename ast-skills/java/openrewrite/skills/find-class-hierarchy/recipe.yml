@@ -1,0 +1,9 @@
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: dev.nddipiazza.astskills.skills.FindClassHierarchy
+displayName: "Find class hierarchy (superclasses / subclasses)"
+description: >-
+  Given a class, list its full superclass chain and (within the codebase) every subclass — the structural equivalent of "grep for `extends Foo`" but correct through multiple levels of inheritance.
+recipeList:
+  - org.openrewrite.java.search.FindClassHierarchy:
+      fullyQualifiedClassName: com.acme.billing.AbstractInvoice

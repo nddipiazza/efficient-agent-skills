@@ -1,0 +1,15 @@
+{
+  "name": "ast-skills-jscodeshift",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AST skills for JavaScript/TypeScript built on jscodeshift",
+  "license": "MIT",
+  "scripts": {
+    "test": "jest"
+  },
+  "devDependencies": {
+    "@types/jest": "^30.0.0",
+    "jest": "^30.4.2",
+    "jscodeshift": "^17.4.0"
+  }
+}

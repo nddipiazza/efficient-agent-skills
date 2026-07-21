@@ -1,0 +1,10 @@
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: dev.nddipiazza.astskills.skills.RenameClassAcrossCodebase
+displayName: "Rename / move a class across the whole codebase"
+description: >-
+  Rename a class (and/or move it to a new package) and update every reference: imports, fully-qualified usages, javadoc `{@link}` tags, and generic type arguments.
+recipeList:
+  - org.openrewrite.java.ChangeType:
+      oldFullyQualifiedTypeName: com.acme.billing.Invoice
+      newFullyQualifiedTypeName: com.acme.billing.CustomerInvoice

@@ -1,0 +1,8 @@
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: dev.nddipiazza.astskills.skills.FindRepeatableAnnotationUsage
+displayName: "Find usage of @Repeatable annotations"
+description: >-
+  Find every place in the codebase where a `@Repeatable`-meta-annotated annotation is actually used (applied one or more times), which matters when auditing custom repeatable annotations (e.g. multiple `@RolesAllowed`-style annotations on one method).
+recipeList:
+  - org.openrewrite.java.search.FindRepeatableAnnotations

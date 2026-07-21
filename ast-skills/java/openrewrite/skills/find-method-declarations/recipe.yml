@@ -1,0 +1,9 @@
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: dev.nddipiazza.astskills.skills.FindMethodDeclarations
+displayName: "Find where a method is declared (not called)"
+description: >-
+  Given a method signature or pattern, find only its declaration(s) — e.g. across an interface and all its implementations — separate from call sites.
+recipeList:
+  - org.openrewrite.java.search.FindMethodDeclaration:
+      methodPattern: "com.acme.PaymentGateway charge(..)"

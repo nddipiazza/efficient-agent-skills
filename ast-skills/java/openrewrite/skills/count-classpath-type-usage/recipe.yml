@@ -1,0 +1,8 @@
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: dev.nddipiazza.astskills.skills.CountClasspathTypeUsage
+displayName: "Measure classpath size per source set (dependency footprint audit)"
+description: >-
+  Get an objective count of how many types are on the classpath for each source set (main, test, etc.) in a project, as a first step in auditing dependency bloat or comparing before/after a dependency change.
+recipeList:
+  - org.openrewrite.java.search.ClasspathTypeCounts
