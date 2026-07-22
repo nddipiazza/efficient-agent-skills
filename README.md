@@ -89,7 +89,16 @@ toolkit against an Apache Tika issue.
   - `context-audit` — audits an always-on context file (`AGENTS.md`, a memory file,
     a `copilot-instructions.md`) for bloat: reports per-section token weight and a
     gzip compression ratio as a redundancy signal, flags unusually repetitive
-    sections, and finds exact lines duplicated across multiple files.
+    sections, and finds exact lines duplicated across multiple files. `--discover`
+    finds known context files across Claude/Copilot/Codex/other tools automatically.
+  - `session-audit` — audits an actual Claude Code / Copilot CLI / Codex CLI session
+    transcript for bloat, ranking which tool/role/event type accounted for the most
+    bytes (ground truth from the transcript, not a proxy) and flagging the single
+    biggest contributor as the origin of the bloat. `--discover` finds and ranks the
+    heaviest recent sessions per agent automatically.
+  - `lib/agent-profiles.sh` — shared registry of where each known agent (Claude,
+    Copilot, Codex, and others) keeps its context files and session transcripts,
+    used by `context-audit --discover` and `session-audit --discover`.
   - `session-init` — start (or switch to) a named session directory under
     `~/.efficient-skills/` so all of the above journal into one place.
   - `session-current` — print (or `--stats` on) the currently active session.

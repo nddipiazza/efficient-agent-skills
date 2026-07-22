@@ -119,11 +119,16 @@ files, stored memory, a `README.md` an agent is told to always load — is itsel
 bloated. Every token in an always-on file is paid on every single turn, so it's
 worth auditing periodically, not just once.
 
-Run `bin/context-audit` against any always-on file(s):
+Run `bin/context-audit` against any always-on file(s), or `--discover` to find
+them automatically across every known agent (Claude, Copilot, Codex, and other
+tools that use `.cursorrules`/`.windsurfrules`/etc.) without knowing the exact
+paths yourself:
 
 ```bash
 context-audit --file AGENTS.md
 context-audit --file AGENTS.md --file ~/.copilot/memory.md --file README.md
+context-audit --discover                # scans every known agent's context-file locations
+context-audit --discover --agent claude # just Claude's CLAUDE.md locations
 ```
 
 It splits each file into markdown sections and reports, per section, an
@@ -140,6 +145,34 @@ on its own.
 This is a mechanical redundancy signal, not a correctness or relevance check —
 it can tell you a section is repetitive, not that it's wrong or unnecessary.
 Use it to decide what's worth a closer look, not as the final word.
+
+## Auditing a running or completed session for bloat, and where it came from
+
+`context-audit` looks at *static* always-on files. `bin/session-audit` looks
+at an actual recorded **session transcript** — Claude Code, Copilot CLI, or
+Codex CLI — and measures, directly (no proxy needed; the bytes on disk are
+what was already paid for), which part of that session accounted for the
+most tokens: which tool, which role, which event type.
+
+```bash
+# One known transcript
+session-audit --session ~/.copilot/session-state/<id>/events.jsonl
+
+# Auto-discover and rank the heaviest recent sessions for one or every agent
+session-audit --discover --agent copilot --sessions 3
+session-audit --discover --agent all
+```
+
+It reports a ranked table of "sources" (e.g. `tool:bash`, `assistant.message`,
+`tool_result:Read`) by total bytes/estimated tokens/% of the session, calls
+out the single largest one as the **origin of the bloat**, and flags it if
+the host itself already had to compact or truncate that session — a strong
+independent signal the session had already gotten too heavy. See
+`bin/lib/agent-profiles.sh` for exactly which transcript format is supported
+for which agent and how confident that parser is (the Copilot parser is
+verified against real local data; Claude/Codex are best-effort against
+publicly documented formats and fall back to an `unparsed` per-line byte
+count rather than failing if a format has drifted).
 
 ## Sessions and the activity journal
 

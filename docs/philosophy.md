@@ -1,6 +1,6 @@
 ---
 title: Philosophy
-nav_order: 5
+nav_order: 6
 ---
 
 # Philosophy: tokens are a scarce, billed resource

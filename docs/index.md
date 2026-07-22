@@ -47,6 +47,9 @@ is actually behaving efficiently or quietly reverting to brute-force reads.
 - **[Quickstart](./quickstart.html)** — install the toolkit and point an agent at it.
 - **[Usage guide](./usage.html)** — how an agent (and the human directing it) should
   actually use each tier, with real command examples.
+- **[Auditing agent sessions](./audit-agent-sessions.html)** — rate a real Claude
+  Code / Copilot CLI / Codex CLI session transcript for bloat and find exactly
+  which tool/role/event caused it.
 - **[Using the monitor](./monitor.html)** — how to run the GUI, read each tab, and
   use it to catch an agent that's cheating on the policy.
 - **[Philosophy](./philosophy.html)** — the full rationale behind the tier ordering.

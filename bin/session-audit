@@ -1,0 +1,305 @@
+#!/usr/bin/env bash
+# session-audit: rate a coding-agent session transcript for token bloat and
+# identify *which part of the session* is responsible — which tool, which
+# role, which event type. Unlike context-audit (which audits static
+# always-on files via a compression-ratio heuristic), this measures actual
+# recorded session events directly: the byte size of an event is ground
+# truth for tokens already paid, no proxy needed.
+#
+# Supports the transcript formats used by:
+#   - copilot : ~/.copilot/session-state/<id>/events.jsonl
+#   - claude  : ~/.claude/projects/<project>/<session>.jsonl
+#   - codex   : ~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl
+#
+# See bin/lib/agent-profiles.sh for per-agent provenance/confidence notes —
+# the copilot parser is verified against a real local install; claude/codex
+# are best-effort against publicly documented formats. `--agent auto` will
+# still produce a per-line byte ranking (labeled "unparsed") even if a
+# specific parser doesn't match, so this never fails silently into nothing.
+#
+# Usage:
+#   session-audit --session <path> [--agent claude|copilot|codex|auto] [--top N]
+#   session-audit --discover [--agent claude|copilot|codex|all] [--sessions N] [--top N]
+#
+# Examples:
+#   session-audit --session ~/.copilot/session-state/<id>/events.jsonl
+#   session-audit --discover --agent copilot --sessions 3
+#   session-audit --discover --agent all --sessions 2
+
+set -u
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/journal.sh
+source "$here/lib/journal.sh"
+# shellcheck source=lib/agent-profiles.sh
+source "$here/lib/agent-profiles.sh"
+
+if ! command -v jq >/dev/null 2>&1; then
+  echo "error: session-audit requires jq (session transcripts are structured JSON)." >&2
+  exit 1
+fi
+
+mode=""
+session_path=""
+agent="auto"
+top_n=10
+discover_sessions=3
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --session) mode="single"; session_path="$2"; shift 2 ;;
+    --discover) mode="discover"; shift ;;
+    --agent) agent="$2"; shift 2 ;;
+    --top) top_n="$2"; shift 2 ;;
+    --sessions) discover_sessions="$2"; shift 2 ;;
+    *)
+      echo "unknown argument: $1" >&2
+      echo "usage: session-audit --session <path> [--agent claude|copilot|codex|auto] [--top N]" >&2
+      echo "       session-audit --discover [--agent claude|copilot|codex|all] [--sessions N] [--top N]" >&2
+      exit 2
+      ;;
+  esac
+done
+
+if [[ -z "$mode" ]]; then
+  echo "error: pass --session <path> or --discover." >&2
+  exit 2
+fi
+
+# detect_agent <path>: sniff the first parseable line of a transcript to
+# guess which agent produced it, when --agent auto is in effect.
+detect_agent() {
+  local path="$1" first_line
+  first_line="$(grep -m1 . "$path" 2>/dev/null || true)"
+  [[ -z "$first_line" ]] && { echo "unknown"; return; }
+  if printf '%s' "$first_line" | jq -e 'has("data") and has("parentId") and has("type")' >/dev/null 2>&1; then
+    echo "copilot"
+  elif printf '%s' "$first_line" | jq -e '(.type=="user" or .type=="assistant" or .type=="summary" or .type=="file-history-snapshot")' >/dev/null 2>&1; then
+    echo "claude"
+  elif printf '%s' "$first_line" | jq -e 'has("payload")' >/dev/null 2>&1; then
+    echo "codex"
+  else
+    echo "unknown"
+  fi
+}
+
+# jq program per agent: read the whole transcript as an array (--slurp) so a
+# tool's *_start event's toolName can be joined onto its *_complete/result
+# event, then emit "source\tbytes" pairs, one per input event, on stdout.
+# Falls back to "unparsed\t<line length>" for anything it doesn't recognize.
+audit_copilot() {
+  jq -s -r '
+    (map(select(.type=="tool.execution_start"))
+      | map({(.data.toolCallId // "?"): (.data.toolName // .data.mcpToolName // "unknown")})
+      | add) as $names
+    | .[]
+    | if .type=="tool.execution_complete" then
+        (($names[.data.toolCallId // "?"] // "unknown")) as $tn
+        | "tool:" + $tn + "\t" + (((.data.result // .data.error // "")|tostring|length)|tostring)
+      elif .type=="tool.execution_start" then
+        empty
+      elif .type=="assistant.message" then
+        "assistant.message\t" + (((.data.content // "")|tostring|length)|tostring)
+      elif .type=="user.message" then
+        "user.message\t" + (((.data.content // "")|tostring|length)|tostring)
+      elif .type=="system.message" then
+        "system.message\t" + (((.data.content // "")|tostring|length)|tostring)
+      elif (.type=="session.compaction_start" or .type=="session.compaction_complete" or .type=="session.truncation") then
+        ("SIGNAL:" + .type + "\t0")
+      else
+        (.type + "\t" + ((.|tostring|length)|tostring))
+      end
+  ' "$1" 2>/dev/null
+}
+
+audit_claude() {
+  jq -s -r '
+    (map(select(.type=="assistant" and (.message.content|type)=="array"))
+      | map(.message.content[])
+      | map(select(.type=="tool_use"))
+      | map({(.id // "?"): (.name // "unknown")})
+      | add) as $names
+    | .[]
+    | if .type=="user" then
+        (if (.message.content|type)=="array" then
+           ([.message.content[] |
+             if .type=="tool_result" then
+               "tool_result:" + ($names[.tool_use_id // "?"] // "unknown") + "\t" + ((.content|tostring|length)|tostring)
+             else
+               "user.text\t" + ((.text // .|tostring)|tostring|length|tostring)
+             end
+           ] | .[])
+         else
+           "user.message\t" + ((.message.content // ""|tostring|length)|tostring)
+         end)
+      elif .type=="assistant" then
+        (if (.message.content|type)=="array" then
+           ([.message.content[] |
+             if .type=="tool_use" then "tool_use:" + (.name // "unknown") + "\t" + ((.input|tostring|length)|tostring)
+             elif .type=="text" then "assistant.text\t" + ((.text|tostring|length)|tostring)
+             else (.type + "\t" + ((.|tostring|length)|tostring))
+             end
+           ] | .[])
+         else
+           "assistant.message\t" + ((.message.content // ""|tostring|length)|tostring)
+         end)
+      elif .type=="summary" then "session.summary\t" + (((.summary // "")|tostring|length)|tostring)
+      elif .type=="file-history-snapshot" then "file-history-snapshot\t0"
+      else (.type + "\t" + ((.|tostring|length)|tostring))
+      end
+  ' "$1" 2>/dev/null
+}
+
+audit_codex() {
+  jq -s -r '
+    .[]
+    | if .type=="event_msg" then
+        ("event:" + (.payload.type // "event_msg") + "\t" + ((.payload|tostring|length)|tostring))
+      elif .type=="response_item" then
+        (if .payload.type=="function_call" then
+           "tool_call:" + (.payload.name // "unknown") + "\t" + ((.payload.arguments // ""|tostring|length)|tostring)
+         elif .payload.type=="function_call_output" then
+           "tool_output\t" + ((.payload.output // ""|tostring|length)|tostring)
+         elif .payload.role=="assistant" then
+           "assistant.response\t" + ((.payload.content // ""|tostring|length)|tostring)
+         else
+           ("response_item:" + (.payload.role // .payload.type // "unknown") + "\t" + ((.payload|tostring|length)|tostring))
+         end)
+      elif .type=="turn_context" then "turn_context\t" + ((.payload|tostring|length)|tostring)
+      elif .type=="session_start" then "session_start\t0"
+      else (.type + "\t" + ((.|tostring|length)|tostring))
+      end
+  ' "$1" 2>/dev/null
+}
+
+audit_unparsed_fallback() {
+  awk '{ print "unparsed\t" length($0) }' "$1"
+}
+
+# run_one_session <path> <agent>: print the full human-readable report for
+# one transcript, and return via stdout the two summary numbers (total_bytes,
+# top_source) on a final "##SUMMARY##" line for the caller to pick up.
+run_one_session() {
+  local path="$1"
+  local a="$2"
+  local resolved="$a"
+  [[ "$resolved" == "auto" ]] && resolved="$(detect_agent "$path")"
+
+  echo "=== $path (agent: $resolved) ==="
+
+  local rows="" line_count file_bytes
+  file_bytes="$(wc -c < "$path" 2>/dev/null | tr -d ' ')"
+  line_count="$(wc -l < "$path" 2>/dev/null | tr -d ' ')"
+
+  case "$resolved" in
+    copilot) rows="$(audit_copilot "$path")" ;;
+    claude)  rows="$(audit_claude "$path")" ;;
+    codex)   rows="$(audit_codex "$path")" ;;
+    *) rows="" ;;
+  esac
+  if [[ -z "$rows" ]]; then
+    rows="$(audit_unparsed_fallback "$path")"
+  fi
+
+  local total_events total_bytes
+  total_events="$(printf '%s\n' "$rows" | grep -c . || true)"
+  total_bytes="$(printf '%s\n' "$rows" | awk -F'\t' '{s+=$2} END{print s+0}')"
+  local total_tokens=$(( total_bytes / 4 ))
+
+  printf 'file: %d bytes, %s lines | attributed events: %d, %d bytes (~%d tokens)\n\n' \
+    "$file_bytes" "$line_count" "$total_events" "$total_bytes" "$total_tokens"
+
+  # Aggregate by source, sort heaviest first, print top N with % of total.
+  local agg
+  agg="$(printf '%s\n' "$rows" | awk -F'\t' '
+    { bytes[$1]+=$2; count[$1]+=1 }
+    END { for (k in bytes) printf "%d\t%d\t%s\n", bytes[k], count[k], k }
+  ' | sort -t $'\t' -k1,1nr)"
+
+  local top_source="" top_bytes=0
+  {
+    echo "$agg" | head -n "$top_n" | while IFS=$'\t' read -r b c src; do
+      pct="$(awk -v b="$b" -v t="$total_bytes" 'BEGIN { if (t==0) print "0.0"; else printf "%.1f", (b/t)*100 }')"
+      tok=$(( b / 4 ))
+      printf '  %-38s %6d calls  %8d bytes (~%6d tok)  %5s%% of session\n' "$src" "$c" "$b" "$tok" "$pct"
+    done
+  }
+  read -r top_bytes _ top_source <<< "$(echo "$agg" | head -n1)"
+  echo
+
+  # Surface any compaction/truncation signals distinctly, since those are the
+  # agent host's *own* evidence that this session had already gotten heavy.
+  local signals
+  signals="$(printf '%s\n' "$rows" | awk -F'\t' '$1 ~ /^SIGNAL:/ { print $1 }' | sort | uniq -c)"
+  if [[ -n "$signals" ]]; then
+    echo "  note: this session already triggered host-side compaction/truncation:"
+    echo "$signals" | sed 's/^/    /'
+    echo
+  fi
+
+  if [[ -n "$top_source" ]]; then
+    local top_pct
+    top_pct="$(awk -v b="$top_bytes" -v t="$total_bytes" 'BEGIN { if (t==0) print "0.0"; else printf "%.1f", (b/t)*100 }')"
+    echo "  origin of bloat: '$top_source' accounts for the largest share (${top_pct}% of attributed bytes)."
+  fi
+  echo
+
+  printf '%s\t%s\t%s\t%s\t%s\n' "$path" "$resolved" "$total_bytes" "$total_tokens" "${top_source:-unknown}" >> "$SESSION_AUDIT_SUMMARY_FILE"
+}
+
+SESSION_AUDIT_SUMMARY_FILE="$(mktemp "${TMPDIR:-/tmp}/session-audit-summary.XXXXXX")"
+trap 'rm -f "$SESSION_AUDIT_SUMMARY_FILE"' EXIT
+
+if [[ "$mode" == "single" ]]; then
+  if [[ ! -f "$session_path" ]]; then
+    echo "error: session file not found: $session_path" >&2
+    exit 2
+  fi
+  run_one_session "$session_path" "$agent"
+else
+  agents_to_scan=()
+  if [[ "$agent" == "all" ]]; then
+    while IFS= read -r a; do agents_to_scan+=("$a"); done < <(agent_list)
+  else
+    agents_to_scan=("$agent")
+  fi
+
+  declare -a candidates=()
+  for a in "${agents_to_scan[@]}"; do
+    [[ "$a" == "generic" ]] && continue
+    while IFS= read -r pattern; do
+      [[ -z "$pattern" ]] && continue
+      while IFS= read -r f; do
+        candidates+=("$f")
+      done < <(agent_expand_glob "$pattern")
+    done < <(agent_session_globs "$a" 2>/dev/null)
+  done
+
+  if [[ ${#candidates[@]} -eq 0 ]]; then
+    echo "no session transcripts found for agent(s): ${agents_to_scan[*]}"
+    exit 0
+  fi
+
+  # Rank candidate sessions by file size (heaviest first) and audit the
+  # top --sessions of them, rather than every session ever recorded.
+  ranked="$(for f in "${candidates[@]}"; do printf '%d\t%s\n' "$(wc -c < "$f" | tr -d ' ')" "$f"; done | sort -t $'\t' -k1,1nr)"
+  echo "found ${#candidates[@]} session file(s) across: ${agents_to_scan[*]}; auditing heaviest $discover_sessions"
+  echo
+  echo "$ranked" | head -n "$discover_sessions" | while IFS=$'\t' read -r _ f; do
+    run_one_session "$f" "auto"
+  done
+fi
+
+echo "=== leaderboard (heaviest sessions audited) ==="
+sort -t $'\t' -k3,3nr "$SESSION_AUDIT_SUMMARY_FILE" | awk -F'\t' '{
+  printf "  %-8s %8s bytes (~%6s tok)  top offender: %-30s %s\n", $2, $3, $4, $5, $1
+}'
+
+if command -v jq >/dev/null 2>&1; then
+  while IFS=$'\t' read -r path resolved bytes tokens top_source; do
+    [[ -z "$path" ]] && continue
+    entry="$(jq -nc --arg tool "session-audit" --arg path "$path" --arg agent "$resolved" \
+      --argjson bytes "$bytes" --argjson tokens "$tokens" --arg top_source "$top_source" \
+      '{tool:$tool, session_path:$path, agent:$agent, total_bytes:$bytes, total_est_tokens:$tokens, top_offender:$top_source}')"
+    journal_append "tools" "$entry"
+  done < "$SESSION_AUDIT_SUMMARY_FILE"
+fi

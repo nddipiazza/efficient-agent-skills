@@ -157,7 +157,11 @@ This is a mechanical redundancy signal, not a relevance or correctness
 check — it tells you a section is repetitive, not that it's wrong. Use it to
 decide what deserves a closer look, not as the final word.
 
-## Sessions: tying it all together
+See [Auditing agent sessions](./audit-agent-sessions.html) for the equivalent
+tool that looks at an actual recorded session transcript (Claude Code,
+Copilot CLI, Codex CLI) instead of a static context file.
+
+## Sessions: tying it all together (this repo's own journal)
 
 Start a named session before a task so every tier above journals into one
 place instead of scattering into `adhoc-*`:
