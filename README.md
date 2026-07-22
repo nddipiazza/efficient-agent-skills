@@ -86,6 +86,10 @@ toolkit against an Apache Tika issue.
     that actually answered the question wasn't the vendored `ast-skills/mcp-server`
     (a different pre-registered MCP server, an LSP, `jscodeshift`, `libcst`, `goast`,
     etc.) so `ast.jsonl` stays accurate regardless of which one ran.
+  - `context-audit` — audits an always-on context file (`AGENTS.md`, a memory file,
+    a `copilot-instructions.md`) for bloat: reports per-section token weight and a
+    gzip compression ratio as a redundancy signal, flags unusually repetitive
+    sections, and finds exact lines duplicated across multiple files.
   - `session-init` — start (or switch to) a named session directory under
     `~/.efficient-skills/` so all of the above journal into one place.
   - `session-current` — print (or `--stats` on) the currently active session.

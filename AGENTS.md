@@ -111,6 +111,36 @@ If no parser/watcher exists for the log format or output you're facing, write on
 (a short Python/shell script) that emits a minimal summary, and add it to `bin/`
 rather than repeatedly reading the raw stream by hand in this and future sessions.
 
+## Auditing your own always-on context for bloat
+
+The tiers above are about *what you read during a task*. Separately, ask whether
+the context you carry into *every* task — `AGENTS.md`/`CLAUDE.md`-style instruction
+files, stored memory, a `README.md` an agent is told to always load — is itself
+bloated. Every token in an always-on file is paid on every single turn, so it's
+worth auditing periodically, not just once.
+
+Run `bin/context-audit` against any always-on file(s):
+
+```bash
+context-audit --file AGENTS.md
+context-audit --file AGENTS.md --file ~/.copilot/memory.md --file README.md
+```
+
+It splits each file into markdown sections and reports, per section, an
+estimated token count and a **gzip compression ratio** — a mechanical proxy
+for redundancy. Ordinary dense prose compresses to roughly 0.35–0.45 of its
+original size; a section that compresses much smaller than that is unusually
+repetitive (the same point restated, copy-pasted boilerplate) and gets flagged
+`BLOAT`. A section near 1.0 is dense/unique (facts, code, tables) and is
+usually earning its keep. When more than one `--file` is given, it also
+reports exact lines duplicated across files — the same guidance copy-pasted
+into two different always-on documents, which per-file compression can't see
+on its own.
+
+This is a mechanical redundancy signal, not a correctness or relevance check —
+it can tell you a section is repetitive, not that it's wrong or unnecessary.
+Use it to decide what's worth a closer look, not as the final word.
+
 ## Sessions and the activity journal
 
 At the start of a task, run `bin/session-init <name>` (name it after the task/issue)

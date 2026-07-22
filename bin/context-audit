@@ -1,0 +1,185 @@
+#!/usr/bin/env bash
+# context-audit: measure the token "weight" of an always-on context file (or
+# several) and flag sections that are likely bloat, using compression as the
+# redundancy signal instead of an LLM skimming the file to judge it.
+#
+# Why compression is a reasonable proxy: gzip finds repeated byte patterns.
+# Ordinary, information-dense prose compresses to roughly 35-45% of its
+# original size. A section that compresses much smaller than that is telling
+# you, mechanically, that it's unusually repetitive — boilerplate, restated
+# points, copy-pasted lists, the same instruction said three different ways.
+# That's exactly the kind of "useless weight" worth trimming or consolidating
+# from something loaded into every single agent turn. A section that barely
+# compresses at all (close to 1.0) is dense/unique — code samples, tables,
+# specific facts — and is usually earning its token cost.
+#
+# This is not a semantic bloat detector — it can't tell you a paragraph is
+# *wrong*, only that it's *redundant with itself*. Pair it with the
+# cross-file duplicate-line report below to catch the same guidance
+# copy-pasted across multiple always-on files (AGENTS.md, a memory file,
+# a copilot-instructions.md, etc.), which compression-per-file can't see.
+#
+# Usage:
+#   context-audit --file <path> [--file <path2> ...] [--min-bytes <n>] [--ratio-threshold <0-1>]
+#
+# Examples:
+#   context-audit --file AGENTS.md
+#   context-audit --file AGENTS.md --file ~/.copilot/memory.md --file README.md
+#
+# Output: one row per markdown section (split on lines starting with '#',
+# '##', or '###'), sorted heaviest first, with estimated tokens, compression
+# ratio, and a BLOAT flag for sections that are both large and unusually
+# compressible. Then a cross-file duplicate-line report if more than one
+# --file was given.
+
+set -u
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/journal.sh
+source "$here/lib/journal.sh"
+
+files=()
+min_bytes=400
+ratio_threshold="0.35"
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --file) files+=("$2"); shift 2 ;;
+    --min-bytes) min_bytes="$2"; shift 2 ;;
+    --ratio-threshold) ratio_threshold="$2"; shift 2 ;;
+    *)
+      echo "unknown argument: $1" >&2
+      echo "usage: context-audit --file <path> [--file <path2> ...] [--min-bytes <n>] [--ratio-threshold <0-1>]" >&2
+      exit 2
+      ;;
+  esac
+done
+
+if [[ ${#files[@]} -eq 0 ]]; then
+  echo "error: at least one --file is required." >&2
+  echo "usage: context-audit --file <path> [--file <path2> ...] [--min-bytes <n>] [--ratio-threshold <0-1>]" >&2
+  exit 2
+fi
+
+for f in "${files[@]}"; do
+  if [[ ! -f "$f" ]]; then
+    echo "error: file not found: $f" >&2
+    exit 2
+  fi
+done
+
+if ! command -v gzip >/dev/null 2>&1; then
+  echo "error: context-audit requires gzip (used as the redundancy signal); not found on PATH." >&2
+  exit 1
+fi
+
+workdir="$(mktemp -d "${TMPDIR:-/tmp}/context-audit.XXXXXX")"
+trap 'rm -rf "$workdir"' EXIT
+
+total_bytes_all=0
+total_est_tokens_all=0
+bloat_sections=0
+sections_seen=0
+
+for f in "${files[@]}"; do
+  echo "=== $f ==="
+
+  file_bytes="$(wc -c < "$f" | tr -d ' ')"
+  file_gz="$(gzip -9 -c "$f" | wc -c | tr -d ' ')"
+  file_ratio="$(awk -v c="$file_gz" -v o="$file_bytes" 'BEGIN { if (o==0) print "0.00"; else printf "%.2f", c/o }')"
+  file_tokens=$(( file_bytes / 4 ))
+  total_bytes_all=$(( total_bytes_all + file_bytes ))
+  total_est_tokens_all=$(( total_est_tokens_all + file_tokens ))
+
+  printf 'file total: %d bytes (~%d tokens), compressed %d bytes, ratio %s\n\n' \
+    "$file_bytes" "$file_tokens" "$file_gz" "$file_ratio"
+
+  # Split the file into one section-per-header using awk, writing each
+  # section's body to its own temp file plus a manifest line (order, header).
+  manifest="$workdir/manifest.tsv"
+  : > "$manifest"
+  awk -v outdir="$workdir" -v manifest="$manifest" '
+    BEGIN { n = 0; header = "(preamble)" }
+    /^#{1,3}[[:space:]]/ {
+      if (n > 0 || length(body) > 0) {
+        outfile = outdir "/sec-" n ".txt"
+        printf "%s", body > outfile
+        close(outfile)
+        print n "\t" header >> manifest
+      }
+      n++
+      header = $0
+      body = ""
+      next
+    }
+    { body = body $0 "\n" }
+    END {
+      outfile = outdir "/sec-" n ".txt"
+      printf "%s", body > outfile
+      close(outfile)
+      print n "\t" header >> manifest
+    }
+  ' "$f"
+
+  results="$workdir/results.tsv"
+  : > "$results"
+  while IFS=$'\t' read -r idx header; do
+    secfile="$workdir/sec-$idx.txt"
+    [[ -f "$secfile" ]] || continue
+    sbytes="$(wc -c < "$secfile" | tr -d ' ')"
+    [[ "$sbytes" -lt "$min_bytes" ]] && continue
+    sgz="$(gzip -9 -c "$secfile" | wc -c | tr -d ' ')"
+    sratio="$(awk -v c="$sgz" -v o="$sbytes" 'BEGIN { if (o==0) print "0.00"; else printf "%.2f", c/o }')"
+    stokens=$(( sbytes / 4 ))
+    printf '%s\t%s\t%s\t%s\t%s\n' "$stokens" "$sratio" "$sbytes" "$header" "$secfile" >> "$results"
+  done < "$manifest"
+
+  # Sort heaviest (most tokens) first.
+  sort -t $'\t' -k1,1nr "$results" | while IFS=$'\t' read -r stokens sratio sbytes header secfile; do
+    flag="-"
+    is_bloat="$(awk -v r="$sratio" -v t="$ratio_threshold" 'BEGIN { print (r+0 < t+0) ? "1" : "0" }')"
+    if [[ "$is_bloat" == "1" ]]; then
+      flag="BLOAT (ratio ${sratio} < ${ratio_threshold} threshold — unusually repetitive for its size)"
+    fi
+    printf '  ~%-6s tok  ratio %-5s  %-70s %s\n' "$stokens" "$sratio" "$header" "$flag"
+  done
+  echo
+  sections_seen=$(( sections_seen + $(wc -l < "$results" | tr -d ' ') ))
+  bloat_sections=$(( bloat_sections + $(awk -v t="$ratio_threshold" -F'\t' '$2+0 < t+0 { c++ } END { print c+0 }' "$results") ))
+done
+
+# Cross-file duplicate-line report: compression-per-file can't see the same
+# guidance copy-pasted across multiple always-on files, so check separately.
+if [[ ${#files[@]} -gt 1 ]]; then
+  echo "=== cross-file duplicate lines (candidates for consolidation) ==="
+  dup_input="$workdir/all-lines.tsv"
+  : > "$dup_input"
+  for f in "${files[@]}"; do
+    awk -v src="$f" '
+      { line=$0; gsub(/^[ \t*>#-]+|[ \t]+$/, "", line);
+        if (length(line) >= 40) print line "\t" src }
+    ' "$f" >> "$dup_input"
+  done
+  awk -F'\t' '{ print $1 }' "$dup_input" | sort | uniq -c | sort -rn | awk '$1 > 1' | head -20 | \
+    while read -r count rest; do
+      # Recover the matching sources for this duplicated line.
+      line="$(echo "$rest")"
+      sources="$(awk -F'\t' -v l="$line" '$1==l { printf "%s, ", $2 }' "$dup_input" | sed 's/, $//')"
+      printf '  x%-2s  %s\n      seen in: %s\n' "$count" "$line" "$sources"
+    done
+  echo
+fi
+
+echo "=== summary ==="
+printf 'files audited: %d\n' "${#files[@]}"
+printf 'total size: %d bytes (~%d tokens)\n' "$total_bytes_all" "$total_est_tokens_all"
+printf 'sections >= --min-bytes (%d): %d\n' "$min_bytes" "$sections_seen"
+printf 'sections flagged BLOAT (ratio < %s): %d\n' "$ratio_threshold" "$bloat_sections"
+
+if command -v jq >/dev/null 2>&1; then
+  files_json="$(printf '%s\n' "${files[@]}" | jq -R . | jq -s .)"
+  entry="$(jq -nc --argjson files "$files_json" --argjson total_bytes "$total_bytes_all" \
+    --argjson total_est_tokens "$total_est_tokens_all" --argjson sections "$sections_seen" \
+    --argjson bloat_sections "$bloat_sections" --arg ratio_threshold "$ratio_threshold" \
+    '{tool:"context-audit", files:$files, total_bytes:$total_bytes, total_est_tokens:$total_est_tokens, sections_checked:$sections, bloat_sections:$bloat_sections, ratio_threshold:$ratio_threshold}')"
+  journal_append "tools" "$entry"
+fi

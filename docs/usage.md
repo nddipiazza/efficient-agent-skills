@@ -112,6 +112,51 @@ times, which is a sign a new parser (tier 3) or skill (tier 1) is overdue:
 fallback-report
 ```
 
+## Auditing your always-on context for bloat
+
+The four tiers above govern what an agent reads *during* a task. Separately,
+audit what it carries into *every* task — an `AGENTS.md`/`CLAUDE.md`-style
+instructions file, stored memory, a `README.md` it's told to always load.
+Every token there is paid on every single turn, so it deserves its own audit,
+not just a one-time read-through when you wrote it.
+
+```bash
+# One file
+context-audit --file AGENTS.md
+
+# Several always-on files at once, to also catch duplication between them
+context-audit --file AGENTS.md --file ~/.copilot/memory.md --file README.md
+```
+
+It splits each file into markdown sections and reports, per section, an
+estimated token count and a **gzip compression ratio** as a redundancy
+signal — dense, unique prose typically compresses to ~0.35–0.45 of its
+original size; a section compressing much smaller than that is unusually
+repetitive and gets flagged `BLOAT`:
+
+```
+=== AGENTS.md ===
+file total: 7315 bytes (~1828 tokens), compressed 3441 bytes, ratio 0.47
+
+  ~356    tok  ratio 0.59   ## Sessions and the activity journal          -
+  ~342    tok  ratio 0.58   ## 1. AST / structural code tools first       -
+  ...
+```
+
+With more than one `--file`, it also reports exact lines duplicated across
+files — guidance copy-pasted into two different always-on documents, which
+per-file compression alone can't see:
+
+```
+=== cross-file duplicate lines (candidates for consolidation) ===
+  x2   Always run the full test suite before opening a pull request against main.
+      seen in: AGENTS.md, /home/you/.copilot/memory.md
+```
+
+This is a mechanical redundancy signal, not a relevance or correctness
+check — it tells you a section is repetitive, not that it's wrong. Use it to
+decide what deserves a closer look, not as the final word.
+
 ## Sessions: tying it all together
 
 Start a named session before a task so every tier above journals into one
